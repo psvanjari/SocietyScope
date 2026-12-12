@@ -1,0 +1,50 @@
+
+# ==========================================
+# SocietyScope - Git Ignore Rules
+# ==========================================
+
+# 1. Secrets and environment files
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# 2. Java / Maven
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# 3. IntelliJ IDEA / IDEs
+.idea/
+*.iml
+*.iws
+out/
+
+# 4. Node.js / Next.js
+node_modules/
+.next/
+*.tsbuildinfo
+npm-debug.log*
+
+# 5. Local geospatial datasets and database backups
+data/*
+!data/README.md
+*.osm.pbf
+*.osm
+*.pbf
+*.dump
+*.bak
+
+# 6. Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 7. Logs
+*.log
+
+# 8. Temporary files
+*.tmp
+*.temp

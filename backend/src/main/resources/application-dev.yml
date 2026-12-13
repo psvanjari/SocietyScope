@@ -1,0 +1,11 @@
+
+spring:
+  config:
+    import: optional:file:.env[.properties],optional:file:backend/.env[.properties]
+
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    org.hibernate.SQL: INFO

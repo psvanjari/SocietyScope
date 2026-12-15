@@ -1,7 +1,7 @@
 
 spring:
   application:
-    name: backend
+    name: societyscope-backend
 
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
@@ -15,6 +15,7 @@ spring:
     hikari:
       pool-name: SocietyScopeHikariPool
       maximum-pool-size: 10
+      connection-timeout: 5000
 
   jpa:
     open-in-view: false
@@ -23,3 +24,12 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: when_authorized

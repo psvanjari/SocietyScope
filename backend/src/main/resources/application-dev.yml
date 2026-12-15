@@ -9,3 +9,8 @@ spring:
 logging:
   level:
     org.hibernate.SQL: INFO
+
+management:
+  endpoint:
+    health:
+      show-details: always

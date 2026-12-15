@@ -3,7 +3,7 @@
 **Project:** SocietyScope – Geospatial Rental Discovery and Housing Society Intelligence Platform  
 **Phase:** Phase 2 – Database Engineering  
 **Task:** 2.1 – Requirements Analysis, Entity Identification & ER Modeling  
-**Status:** Proposed – Pending Design Review  
+**Status:** Accepted – Conceptual Model  
 **Region:** Pune Metropolitan Region (PMR), Maharashtra, India  
 **Coordinate Reference System:** WGS84 (SRID 4326)
 
@@ -17,7 +17,7 @@ This document defines the conceptual data model for SocietyScope.
 
 It identifies the core business entities, their responsibilities, attributes, candidate keys, relationships, cardinalities, and data-governance rules.
 
-The purpose is to establish a consistent representation of:
+The model represents:
 
 - Metropolitan regions and administrative geography.
 - Housing societies and nearby geographic places.
@@ -27,7 +27,7 @@ The purpose is to establish a consistent representation of:
 - Listing reports and moderation history.
 - Historical and verified price observations.
 
-This document describes the conceptual model and preliminary key strategy. Exact PostgreSQL data types, physical indexes, SQL constraints, and Flyway migrations are deferred to subsequent tasks.
+This document establishes the conceptual model and preliminary key strategy. Exact PostgreSQL data types, physical indexes, SQL constraints, and Flyway migrations are deferred to subsequent tasks.
 
 ## 1.2 Modeling Boundaries
 
@@ -38,13 +38,11 @@ SocietyScope uses four principal domain clusters:
 3. **Rental Listings and Moderation:** Property listings, private contact information, reports, and moderation history.
 4. **Price Analytics:** Historical rent and sale observations.
 
-The model distinguishes geographic reference information from independently submitted rental information.
+Geographic reference information is logically distinguishable from independently submitted rental information.
 
-OpenStreetMap-derived geographic data and independent rental listings must remain logically distinguishable. This separation supports provenance tracking and licensing analysis; it does not, by itself, settle every ODbL obligation arising from combined databases.
+OpenStreetMap-derived geographic data and independent rental listings must remain distinguishable for provenance and licensing analysis. This separation does not, by itself, settle every ODbL obligation arising from combined databases.
 
 ## 1.3 Modeling Levels
-
-The database will be designed in three stages.
 
 | Model | Responsibility | Phase |
 |---|---|---|
@@ -97,7 +95,7 @@ A source and an import batch are not interchangeable.
 For example:
 
 - Data source: OpenStreetMap.
-- Import batch: A particular monthly OpenStreetMap extract.
+- Import batch: A particular OpenStreetMap extract retrieval.
 
 ## 2.3 Surrogate Primary Keys
 
@@ -109,7 +107,7 @@ Reasons:
 
 - Internal identifiers remain stable when external identifiers change.
 - Manual records do not require external IDs.
-- Different providers may use overlapping identifier spaces.
+- Different providers may have overlapping identifier spaces.
 - Internal relationships remain independent of external provider formats.
 - Sequential integer keys are compact for relational joins and B-tree indexes.
 
@@ -123,10 +121,10 @@ Natural identifiers and provider identifiers are preserved as alternate or candi
 
 Examples:
 
-- User email.
+- Normalized user email.
 - Metropolitan region code.
-- Administrative jurisdiction code within a defined authority scope.
-- Locality identifier within its regional scope.
+- Administrative jurisdiction code within its regional scope.
+- Locality code within its metropolitan region.
 - Data source code.
 - Provider feature identity.
 
@@ -151,7 +149,7 @@ For example, carpet area may require:
 - A nullable numeric value.
 - A status such as `UNKNOWN` or `KNOWN`.
 
-A verified absence of an amenity should not be inferred from a missing amenity entry.
+A verified absence of an amenity must not be inferred from a missing amenity entry.
 
 ## 2.6 Geographic Data
 
@@ -167,6 +165,8 @@ A missing boundary does not mean the entity does not exist.
 
 The application must distinguish verified coordinates from approximate or unknown coordinates.
 
+Coordinates use WGS84, SRID 4326. Coordinate tuples are expressed as longitude followed by latitude.
+
 ## 2.7 Privacy and Moderation
 
 - Private contact information is separated from public listing information.
@@ -175,6 +175,7 @@ The application must distinguish verified coordinates from approximate or unknow
 - Listings begin in `PENDING_REVIEW` unless a documented trusted-source workflow establishes another status.
 - Moderation history must remain auditable.
 - Account deactivation or anonymization is preferred over deleting historically referenced users.
+- Only authenticated users can submit listing reports in the MVP.
 
 ---
 
@@ -273,13 +274,13 @@ Unauthenticated visitors are not represented as persistent user accounts merely 
 - `licence` must be documented or explicitly marked as requiring review before the source is used.
 - Attribution information may require further legal or licensing review.
 
-Examples of source categories:
+**Standardized source types:**
 
-- OPENSTREETMAP
-- OFFICIAL_GOVERNMENT_DATA
-- AUTHORIZED_PROVIDER
-- USER_SUBMISSION
-- ADMIN_ENTRY
+- `OPENSTREETMAP`
+- `OFFICIAL_GOVERNMENT_DATA`
+- `AUTHORIZED_PROVIDER`
+- `USER_SUBMISSION`
+- `ADMIN_ENTRY`
 
 **Relationships:**
 
@@ -311,7 +312,7 @@ Examples of source categories:
 
 **Nullable attributes:**
 
-- `dataset_version` may be UNKNOWN when the provider does not publish a version.
+- `dataset_version` may be unknown when the provider does not publish a version.
 - `checksum` may be NULL if no checksum is available.
 - `completed_at` may be NULL while an import is running.
 - `record_count` may be unknown before processing finishes.
@@ -322,7 +323,7 @@ Examples of source categories:
 - An import batch may be associated with many imported source references or geographic records.
 - A user-submitted record does not require an import batch.
 
-The exact batch references on individual records will be finalized during logical modeling.
+The exact batch references on individual records are defined in the logical model.
 
 ### 4.1.3 METROPOLITAN_REGIONS
 
@@ -354,7 +355,7 @@ The exact batch references on individual records will be finalized during logica
 
 ### 4.1.4 ADMINISTRATIVE_JURISDICTIONS
 
-**Purpose:** Represents the government or planning authorities responsible for administering geographic areas.
+**Purpose:** Represents government or planning authorities responsible for administering geographic areas.
 
 **Primary key:** `id`
 
@@ -365,7 +366,7 @@ The exact batch references on individual records will be finalized during logica
 - `metropolitan_region_id`
 - `jurisdiction_name`
 - `jurisdiction_code`
-- `authority_type`
+- `jurisdiction_type`
 - `official_website`
 - `boundary`
 - `centroid`
@@ -376,18 +377,20 @@ The exact batch references on individual records will be finalized during logica
 - `boundary` may be unavailable or not yet verified.
 - `centroid` may be unknown.
 
-Possible authority types:
+**Standardized jurisdiction types:**
 
-- MUNICIPAL_CORPORATION
-- MUNICIPAL_COUNCIL
-- PLANNING_AUTHORITY
-- GRAM_PANCHAYAT
-- OTHER
+- `MUNICIPAL_CORPORATION`
+- `MUNICIPAL_COUNCIL`
+- `PLANNING_AUTHORITY`
+- `GRAM_PANCHAYAT`
+- `OTHER`
+
+`PLANNING_AUTHORITY` is included because metropolitan planning authorities may be relevant independently of municipal corporations.
 
 **Relationships:**
 
 - One metropolitan region has many administrative jurisdictions.
-- One administrative jurisdiction is assigned to many localities in the initial model.
+- One administrative jurisdiction may be assigned as the primary jurisdiction for many localities in the MVP.
 
 ### 4.1.5 LOCALITIES
 
@@ -411,12 +414,12 @@ Possible authority types:
 
 - `boundary` may be NULL if an authoritative or sufficiently reliable boundary is unavailable.
 - `centroid` may be NULL until a representative location is established.
-- `administrative_jurisdiction_id` is mandatory under the initial single-primary-jurisdiction assumption but may need redesign if future verified geographic requirements demand multiple jurisdictions.
+- `administrative_jurisdiction_id` may be NULL until the primary jurisdiction is identified and verified.
 
 **Relationships:**
 
 - One metropolitan region includes many localities.
-- One primary administrative jurisdiction is assigned to many localities in the MVP.
+- One primary administrative jurisdiction may be assigned to many localities.
 - One locality contains many societies.
 - One locality contains many properties.
 - One locality may be associated with many nearby places.
@@ -424,9 +427,9 @@ Possible authority types:
 
 **Geographic decision:**
 
-The locality's representative point and boundary are independent pieces of information.
+The MVP supports one primary administrative jurisdiction per locality when known. This is a simplification, not a claim that real-world localities can never cross jurisdictional boundaries.
 
-A locality can exist without a verified polygon boundary.
+The locality's representative point and boundary are independent pieces of information.
 
 ### 4.1.6 SOCIETIES
 
@@ -498,7 +501,7 @@ A society is internally identified independently of its OSM feature identity.
 - One data source can provide many society source references.
 - One import batch can contribute many references.
 
-This entity allows a society to retain multiple source identities over time.
+**Deletion policy:** A society with source-reference history must not be physically deleted through a cascading operation. The relationship uses `RESTRICT` so provenance history is preserved.
 
 ### 4.1.8 NEARBY_PLACES
 
@@ -577,20 +580,22 @@ The optional locality association must not prevent a hospital or metro station n
 - `display_name` may be optional depending on registration requirements.
 - `email_verified_at` may be NULL until verification succeeds.
 
-Roles:
+**Roles:**
 
-- USER
-- MODERATOR
-- ADMIN
+- `USER`
+- `MODERATOR`
+- `ADMIN`
 
 `VISITOR` is not a registered account role. Unauthenticated visitors are not automatically stored as users.
 
-Account states may include:
+**Account states:**
 
-- ACTIVE
-- DEACTIVATED
-- SUSPENDED
-- ANONYMIZED
+- `ACTIVE`
+- `DEACTIVATED`
+- `SUSPENDED`
+- `ANONYMIZED`
+
+`ANONYMIZED` represents an account whose identifying personal information has been removed or replaced under the documented retention policy while its historical relationships are retained.
 
 **Relationships:**
 
@@ -671,19 +676,20 @@ The associative entity prevents duplicate bookmarks and supports additional book
 - `locality_id`
 - `society_id`
 - `data_source_id`
+- `import_batch_id`
 - `submitted_by_user_id`
 - `reviewed_by_user_id`
 - `property_name_or_reference`
 - `location`
 - `coordinate_accuracy`
 - `property_type`
+- `room_configuration`
 - `bhk`
 - `monthly_rent_inr`
 - `carpet_area_sqft`
 - `carpet_area_status`
 - `furnishing`
 - `tenant_preference`
-- `amenities`
 - `status`
 - `is_sample_data`
 - `created_at`
@@ -692,6 +698,7 @@ The associative entity prevents duplicate bookmarks and supports additional book
 **Nullable attributes and relationships:**
 
 - `society_id` is optional because an independent apartment or house may not belong to a named society.
+- `import_batch_id` is optional for records created without an import operation.
 - `submitted_by_user_id` may be NULL for an externally sourced or administrator-entered listing.
 - `reviewed_by_user_id` is NULL until a moderator reviews the listing.
 - `carpet_area_sqft` is NULL when the area is unknown.
@@ -699,18 +706,34 @@ The associative entity prevents duplicate bookmarks and supports additional book
 - `coordinate_accuracy` may be UNKNOWN.
 - Optional property attributes must not be fabricated when the source does not provide them.
 
+**Room-configuration decision:**
+
+The model distinguishes a BHK configuration from other accommodation types.
+
+Examples include:
+
+- `BHK`
+- `RK`
+- `STUDIO`
+- `SHARED_ROOM`
+- `PG`
+- `OTHER`
+
+The `bhk` number is meaningful only when the configuration is `BHK`. For configurations such as `RK` and `STUDIO`, `bhk` is NULL rather than zero.
+
 **Domain statuses:**
 
-- PENDING_REVIEW
-- APPROVED
-- REJECTED
-- ARCHIVED
+- `PENDING_REVIEW`
+- `APPROVED`
+- `REJECTED`
+- `ARCHIVED`
 
 **Important decisions:**
 
 - `locality_id` is mandatory.
 - `society_id` is optional.
 - `data_source_id` is mandatory.
+- `import_batch_id` is optional.
 - `submitted_by_user_id` is optional for non-user-originated records.
 - `reviewed_by_user_id` is optional until review.
 - Sample listings must be distinguishable from real-world listings.
@@ -783,7 +806,7 @@ Application authorization, service-layer access control, auditability, and appro
 
 **MVP decision:**
 
-Only authenticated users can submit reports. `reporter_user_id` is mandatory.
+Only authenticated users can submit reports. `reporter_user_id` is mandatory and must reference an existing registered user.
 
 Anonymous reporting is deferred until rate limiting, abuse prevention, privacy handling, and retention requirements are designed.
 
@@ -813,7 +836,7 @@ Anonymous reporting is deferred until rate limiting, abuse prevention, privacy h
 **Relationships:**
 
 - One user can perform many moderation actions.
-- A moderation log refers to one target using a polymorphic target reference.
+- A moderation log refers to one target using a polymorphic target reference in this conceptual model.
 
 **Polymorphic-reference limitation:**
 
@@ -821,7 +844,7 @@ Anonymous reporting is deferred until rate limiting, abuse prevention, privacy h
 
 A conventional single foreign key cannot enforce referential integrity against multiple target tables conditionally.
 
-This is a deliberate conceptual design trade-off. Alternative audit-target models will be evaluated during logical modeling.
+This is a deliberate conceptual design trade-off. The logical model evaluates a target-specific foreign-key design instead.
 
 Audit records must be append-only from the application's perspective. Corrections should be represented through additional records rather than silently rewriting historical decisions.
 
@@ -842,31 +865,44 @@ Audit records must be append-only from the application's perspective. Correction
 - `locality_id`
 - `society_id`
 - `data_source_id`
+- `import_batch_id`
 - `record_type`
+- `room_configuration`
 - `bhk`
 - `price_inr`
 - `area_sqft`
 - `area_status`
-- `recorded_at`
+- `observed_at`
+- `created_at`
 - `verification_status`
 - `is_sample_data`
 
 **Nullable attributes:**
 
 - `society_id` is optional for standalone properties or observations not associated with a named society.
+- `import_batch_id` is optional when the observation did not originate from a batch import.
 - `area_sqft` may be NULL when the area is unknown.
-- `recorded_at` may be unknown if the source does not provide a reliable observation date; such records must be treated cautiously in time-based analytics.
+- `bhk` is NULL for configurations that do not use a BHK count.
+- `area_status` records whether the area is known or unknown.
 
 **Record types:**
 
-- RENT
-- SALE
+- `RENT`
+- `SALE`
+
+**Timestamp semantics:**
+
+- `observed_at` is mandatory and represents when the rent or sale price was observed or recorded by the source.
+- `created_at` represents when SocietyScope stored the observation.
+- These timestamps are not interchangeable.
+- An observation without a reliable observation date must not be assigned a fabricated date. It must remain outside this entity's valid time-series dataset until a reliable observation date is established, or be handled through a separately designed undated-data workflow.
 
 **Relationships:**
 
 - One locality has many price records.
 - One society may have many price records.
 - One data source can originate many price records.
+- One import batch may contribute many price records.
 
 Price records are historical observations, not necessarily active property listings.
 
@@ -876,19 +912,17 @@ Sample records must be excluded from real-world market analytics by default.
 
 # 5. Relationships and Cardinalities
 
-The following relationships define the conceptual model.
-
 ## 5.1 Geography
 
 | Parent | Child | Cardinality | Meaning |
 |---|---|---|---|
 | Metropolitan region | Administrative jurisdiction | 1:N | A region includes multiple authorities |
 | Metropolitan region | Locality | 1:N | A region includes multiple localities |
-| Administrative jurisdiction | Locality | 1:N | One primary jurisdiction is assigned to many localities in the MVP |
+| Administrative jurisdiction | Locality | 0..1:N | A locality may have one verified primary jurisdiction in the MVP |
 | Locality | Society | 1:N | A locality contains multiple societies |
-| Locality | Property | 1:N | A locality contains multiple properties |
+| Locality | Property | 1:N | Every property belongs to a locality |
 | Locality | Nearby place | 0..1:N | A nearby place may have no assigned locality |
-| Locality | Price record | 1:N | A locality has multiple price observations |
+| Locality | Price record | 1:N | Every price observation belongs to a locality |
 
 ## 5.2 Provenance
 
@@ -901,6 +935,8 @@ The following relationships define the conceptual model.
 | Data source | Property | 1:N | A source can originate many listings |
 | Data source | Price record | 1:N | A source can originate many price observations |
 | Import batch | Society source reference | 0..1:N | A reference may originate from a particular import batch |
+| Import batch | Property | 0..1:N | A property may originate from a batch import |
+| Import batch | Price record | 0..1:N | A price record may originate from a batch import |
 
 The direct data-source-to-society relationship is represented through `society_source_references`, not through a single permanent source FK on the society.
 
@@ -922,6 +958,7 @@ The conceptual M:N relationships are resolved through associative entities.
 | Locality | Property | 1:N | Every property belongs to a locality |
 | Society | Property | 0..1:N | A property may or may not belong to a named society |
 | Data source | Property | 1:N | Every property has an identifiable origin |
+| Import batch | Property | 0..1:N | A property may originate from an import batch |
 | User (submitter) | Property | 0..1:N | A property may have a registered submitter |
 | User (reviewer) | Property | 0..1:N | A property may have a reviewer after moderation |
 | Property | Property contact | 0..1:1 | A property may have one private contact record |
@@ -933,9 +970,9 @@ The submitter and reviewer are separate relationships to the same user entity.
 | Parent | Child | Cardinality | Meaning |
 |---|---|---|---|
 | Property | Listing report | 1:N | A property can receive multiple reports |
-| User | Listing report | 1:N | A registered user can submit multiple reports |
+| User | Listing report | 1:N | A registered user must submit each report |
 | User | Moderation audit log | 1:N | A user can perform multiple moderation actions |
-| Moderation audit log | Target entity | Polymorphic | A log references a target using type and identifier |
+| Moderation audit log | Target entity | Polymorphic in conceptual model | A log references a target using type and identifier |
 
 Anonymous reporting is not supported in the initial model.
 
@@ -946,6 +983,7 @@ Anonymous reporting is not supported in the initial model.
 | Locality | Price record | 1:N | Every price record belongs to a locality |
 | Society | Price record | 0..1:N | A price observation may be associated with a society |
 | Data source | Price record | 1:N | Every price observation has an origin |
+| Import batch | Price record | 0..1:N | A price observation may originate from a batch |
 
 ---
 
@@ -977,7 +1015,7 @@ The default policy for important reference and governance parents is RESTRICT. R
 | Data source | Price records | RESTRICT | Preserve analytics provenance |
 | Property | Property contacts | CASCADE | Private contact data belongs to its property |
 | Property | Listing reports | RESTRICT | Preserve moderation and reporting history |
-| Property | Moderation audit logs | No ordinary FK in current polymorphic design | Audit target integrity needs a separately designed solution |
+| Property | Moderation audit logs | RESTRICT in the target-specific logical design | Preserve moderation history |
 | User | Properties (submitter) | RESTRICT | Preserve listing attribution |
 | User | Properties (reviewer) | RESTRICT | Preserve moderation accountability |
 | User | Listing reports | RESTRICT | Preserve report attribution |
@@ -1017,13 +1055,11 @@ CASCADE must not be used to erase moderation evidence, source attribution, or hi
 
 The diagram below shows the proposed conceptual entities and their principal relationships.
 
-The optional locality-to-jurisdiction many-to-many extension is not implemented in the MVP diagram. It is recorded as a future design consideration in Section 10.
-
 ```mermaid
 erDiagram
     METROPOLITAN_REGIONS ||--o{ ADMINISTRATIVE_JURISDICTIONS : governs
     METROPOLITAN_REGIONS ||--o{ LOCALITIES : includes
-    ADMINISTRATIVE_JURISDICTIONS ||--o{ LOCALITIES : primary_jurisdiction
+    ADMINISTRATIVE_JURISDICTIONS o|--o{ LOCALITIES : primary_jurisdiction
 
     LOCALITIES ||--o{ SOCIETIES : contains
     LOCALITIES ||--o{ PROPERTIES : contains
@@ -1038,6 +1074,9 @@ erDiagram
     DATA_SOURCES ||--o{ NEARBY_PLACES : originates
     DATA_SOURCES ||--o{ PROPERTIES : originates
     DATA_SOURCES ||--o{ PRICE_RECORDS : originates
+
+    IMPORT_BATCHES o|--o{ PROPERTIES : imports
+    IMPORT_BATCHES o|--o{ PRICE_RECORDS : imports
 
     USERS ||--o{ SAVED_SOCIETIES : saves
     SOCIETIES ||--o{ SAVED_SOCIETIES : bookmarked_in
@@ -1075,7 +1114,7 @@ The diagram describes conceptual relationships. It does not replace the detailed
 
 The diagram does not fully represent:
 
-- The polymorphic moderation target reference.
+- The target-specific foreign keys selected in the logical model for moderation audit records.
 - Unique candidate keys.
 - Conditional uniqueness for optional external identifiers.
 - All domain statuses.
@@ -1118,13 +1157,11 @@ The model distinguishes:
 
 These concepts must not be merged into a single free-text location field.
 
-The initial model uses one primary administrative jurisdiction per locality as an MVP simplification.
+The initial model uses one primary administrative jurisdiction per locality when known and verified. This is an MVP simplification, not a universal geographic rule.
 
 ## 8.3 UNKNOWN Versus NONE
 
 Unknown information must not be reported as verified absence.
-
-Examples:
 
 | Domain | UNKNOWN | NONE |
 |---|---|---|
@@ -1139,9 +1176,9 @@ A missing value alone must not be interpreted as proof that something is absent.
 
 Geographic records must distinguish:
 
-- VERIFIED
-- APPROXIMATE
-- UNKNOWN
+- `VERIFIED`
+- `APPROXIMATE`
+- `UNKNOWN`
 
 Approximate coordinates must not be presented as surveyed or verified coordinates.
 
@@ -1239,8 +1276,6 @@ The logical design must determine which attributes require:
 
 For example, `carpet_area_sqft` may be nullable, with an accompanying `carpet_area_status` distinguishing UNKNOWN from a known value.
 
-The exact representation will be decided in Task 2.2.
-
 ## 9.5 Data Source Versus Import Batch
 
 A source describes where information originates.
@@ -1257,12 +1292,13 @@ This separation improves traceability and avoids duplicating source metadata acr
 
 Every property and price observation must have an identifiable origin.
 
-Examples:
+Standard source categories include:
 
-- USER_SUBMISSION
-- ADMIN_ENTRY
-- AUTHORIZED_PROVIDER
-- OFFICIAL_GOVERNMENT_DATA
+- `OPENSTREETMAP`
+- `OFFICIAL_GOVERNMENT_DATA`
+- `AUTHORIZED_PROVIDER`
+- `USER_SUBMISSION`
+- `ADMIN_ENTRY`
 
 The source does not necessarily identify the person who submitted the listing.
 
@@ -1290,6 +1326,8 @@ Spatial proximity, not the locality foreign key alone, determines whether a near
 
 The MVP requires registered users to submit reports.
 
+`reporter_user_id` is mandatory.
+
 This simplifies accountability and abuse prevention.
 
 Anonymous reporting is deferred until a suitable privacy, abuse-prevention, rate-limiting, and retention model is defined.
@@ -1304,11 +1342,19 @@ Historical decisions must remain traceable.
 
 ## 9.11 Polymorphic Audit Target
 
-The current conceptual design uses `target_type` and `target_id`.
+The conceptual model initially uses `target_type` and `target_id`.
 
 This is flexible but does not provide conventional foreign-key enforcement for every target type.
 
-The logical model must evaluate whether this is acceptable or whether target-specific audit relationships are preferable.
+The logical model replaces this with explicit target-specific foreign keys and an exclusive-target invariant.
+
+## 9.12 Observation Time Versus Storage Time
+
+A price observation's `observed_at` represents when the source observed the price.
+
+`created_at` represents when SocietyScope stored it.
+
+These values must not be conflated. A database insertion timestamp is not evidence of when a rent or sale price was observed.
 
 ---
 
@@ -1316,7 +1362,9 @@ The logical model must evaluate whether this is acceptable or whether target-spe
 
 ## 10.1 Locality and Administrative Jurisdiction
 
-**MVP assumption:** One primary administrative jurisdiction is assigned to each locality.
+**MVP assumption:** One primary administrative jurisdiction is assigned to a locality when the relationship is known and verified.
+
+The jurisdiction reference may remain NULL while verification is pending.
 
 **Future consideration:** A locality may cross administrative boundaries or need multiple authority relationships.
 
@@ -1329,13 +1377,13 @@ If verified requirements establish this need, introduce an associative entity su
 - Effective end date.
 - Verification source.
 
-Do not introduce this complexity without a demonstrated requirement, but do not treat the current 1:N assumption as a universal geographic truth.
+Do not introduce this complexity without a demonstrated requirement, but do not treat the current single-primary-jurisdiction assumption as a universal geographic truth.
 
 ## 10.2 Import Batch Association
 
 Import batches are separate from data sources.
 
-The precise set of imported entities that reference an import batch will be finalized during logical modeling.
+The logical model defines optional batch references on imported properties and price records, and on society source references.
 
 Manually submitted records do not require import batches.
 
@@ -1366,7 +1414,7 @@ A carpet area that has not been supplied is UNKNOWN.
 
 The value should not be replaced with zero because zero would incorrectly represent a known numeric measurement.
 
-The logical model will determine the exact representation of value and information status.
+The logical model defines the exact representation of value and information status.
 
 ## 10.6 Account Deletion and Listing Attribution
 
@@ -1374,7 +1422,7 @@ A user who submitted or reviewed a listing may be referenced by historical recor
 
 The initial policy is to deactivate or anonymize accounts rather than physically delete referenced users.
 
-The logical model must also address how personal information is minimized during anonymization without destroying audit history.
+The logical model addresses how personal information is minimized during anonymization without destroying audit history.
 
 ## 10.7 Visitor Reporting
 
@@ -1418,6 +1466,7 @@ No additional facts should be invented.
 | `locality_id` | Wakad locality reference | Known locality |
 | `society_id` | NULL | No identified named society |
 | `data_source_id` | USER_SUBMISSION source reference | Origin is known |
+| `import_batch_id` | NULL | Direct user submission does not require an import |
 | `submitted_by_user_id` | Registered submitter's user reference | Submitter is known |
 | `reviewed_by_user_id` | NULL | No reviewer assigned |
 | `carpet_area_sqft` | NULL | Measurement unknown |
@@ -1516,7 +1565,7 @@ A public discovery query must not return the listing as an approved public listi
 
 ## 10.10 Task 2.1 Completion Conditions
 
-Task 2.1 is ready for review when:
+Task 2.1 is accepted when:
 
 - All conceptual entities are documented.
 - Entity purposes and candidate keys are defined.

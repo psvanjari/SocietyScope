@@ -176,6 +176,27 @@ public class GeographyService {
         );
     }
 
+
+    public Locality requireLocalityByCode(String localityCode) {
+
+        if (localityCode == null || localityCode.isBlank()) {
+            throw new BusinessValidationException(
+                    "Locality code cannot be blank"
+            );
+        }
+
+        String normalizedCode = localityCode.trim();
+
+        return localityRepository
+                .findByLocalityCodeIgnoreCase(normalizedCode)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Locality not found for code: " + normalizedCode
+                        )
+                );
+    }
+
+
     private LocalityDto toLocalityDto(Locality locality) {
 
         MetropolitanRegionDto regionDto =

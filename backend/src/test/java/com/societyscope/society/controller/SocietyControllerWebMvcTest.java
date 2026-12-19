@@ -1,0 +1,163 @@
+
+package com.societyscope.society.controller;
+
+import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
+import com.societyscope.infrastructure.exception.ResourceNotFoundException;
+import com.societyscope.society.dto.CreateSocietyRequest;
+import com.societyscope.society.dto.SocietyDto;
+import com.societyscope.society.entity.VerificationStatus;
+import com.societyscope.society.service.SocietyService;
+
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(SocietyController.class)
+@Import(GlobalExceptionHandler.class)
+class SocietyControllerWebMvcTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private SocietyService societyService;
+
+    // ----------------------------------------------------
+    // 1. Valid POST should return 201 Created
+    // ----------------------------------------------------
+
+    @Test
+    void createSociety_shouldReturn201WhenRequestIsValid() throws Exception {
+
+        SocietyDto response = new SocietyDto(
+                10L,
+                "Green Valley",
+                VerificationStatus.PENDING,
+                BigDecimal.valueOf(15),
+                "HINJEWADI",
+                "Hinjewadi",
+                "PUNE",
+                "PUNE_METRO",
+                Instant.now(),
+                Instant.now()
+        );
+
+        when(societyService.createSociety(any(CreateSocietyRequest.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/societies")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "societyName": "Green Valley",
+                                    "coordinateAccuracyM": 15
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(header().string(
+                        "Location",
+                        org.hamcrest.Matchers.endsWith("/api/v1/societies/10")
+                ))
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.societyName").value("Green Valley"))
+                .andExpect(jsonPath("$.verificationStatus").value("PENDING"));
+
+        verify(societyService).createSociety(any(CreateSocietyRequest.class));
+    }
+
+    // ----------------------------------------------------
+    // 2. Invalid fields should return 400
+    // ----------------------------------------------------
+
+    @Test
+    void createSociety_shouldReturn400WhenFieldsAreInvalid() throws Exception {
+
+        mockMvc.perform(post("/api/v1/societies")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "",
+                                    "societyName": "",
+                                    "coordinateAccuracyM": -5
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors").isArray())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(3));
+
+        verifyNoInteractions(societyService);
+    }
+
+    // ----------------------------------------------------
+    // 3. Malformed JSON should return 400
+    // ----------------------------------------------------
+
+    @Test
+    void createSociety_shouldReturn400WhenJsonIsMalformed() throws Exception {
+
+        mockMvc.perform(post("/api/v1/societies")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "societyName":
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "Malformed JSON request body or invalid field format"
+                ));
+
+        verifyNoInteractions(societyService);
+    }
+
+    // ----------------------------------------------------
+    // 4. Missing society should return 404
+    // ----------------------------------------------------
+
+    @Test
+    void getSocietyById_shouldReturn404WhenSocietyDoesNotExist()
+            throws Exception {
+
+        when(societyService.getSocietyById(999L))
+                .thenThrow(new ResourceNotFoundException(
+                        "Society not found with id: 999"
+                ));
+
+        mockMvc.perform(get("/api/v1/societies/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+
+        verify(societyService).getSocietyById(999L);
+    }
+
+    // ----------------------------------------------------
+    // 5. Invalid ID path variable should return 400
+    // ----------------------------------------------------
+
+    @Test
+    void getSocietyById_shouldReturn400WhenIdIsNotNumeric()
+            throws Exception {
+
+        mockMvc.perform(get("/api/v1/societies/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "Invalid value for parameter 'id'"
+                ));
+
+        verifyNoInteractions(societyService);
+    }
+}

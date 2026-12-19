@@ -3,6 +3,7 @@ package com.societyscope.society.controller;
 
 import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
 import com.societyscope.infrastructure.exception.ResourceNotFoundException;
+import com.societyscope.infrastructure.security.SecurityConfig;
 import com.societyscope.society.dto.CreateSocietyRequest;
 import com.societyscope.society.dto.SocietyDto;
 import com.societyscope.society.entity.VerificationStatus;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -26,7 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(SocietyController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, SecurityConfig.class})
 class SocietyControllerWebMvcTest {
 
     @Autowired
@@ -40,6 +42,7 @@ class SocietyControllerWebMvcTest {
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void createSociety_shouldReturn201WhenRequestIsValid() throws Exception {
 
         SocietyDto response = new SocietyDto(
@@ -84,6 +87,7 @@ class SocietyControllerWebMvcTest {
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void createSociety_shouldReturn400WhenFieldsAreInvalid() throws Exception {
 
         mockMvc.perform(post("/api/v1/societies")
@@ -107,6 +111,7 @@ class SocietyControllerWebMvcTest {
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void createSociety_shouldReturn400WhenJsonIsMalformed() throws Exception {
 
         mockMvc.perform(post("/api/v1/societies")

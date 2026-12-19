@@ -2,6 +2,7 @@
 package com.societyscope.property.controller;
 
 import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
+import com.societyscope.infrastructure.security.SecurityConfig;
 import com.societyscope.infrastructure.web.PageResponse;
 import com.societyscope.property.dto.PropertySummaryDto;
 import com.societyscope.property.service.PropertyService;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -23,7 +25,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(PropertyController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, SecurityConfig.class})
 class PropertyControllerWebMvcTest {
 
     @Autowired
@@ -37,6 +39,7 @@ class PropertyControllerWebMvcTest {
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void createProperty_shouldReturn400ForInvalidEnum() throws Exception {
 
         mockMvc.perform(post("/api/v1/properties")
@@ -66,6 +69,7 @@ class PropertyControllerWebMvcTest {
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void createProperty_shouldReturn400ForEmptyRequest() throws Exception {
 
         mockMvc.perform(post("/api/v1/properties")
@@ -82,6 +86,7 @@ class PropertyControllerWebMvcTest {
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void listProperties_shouldReturnApprovedProperties() throws Exception {
 
         PageResponse<PropertySummaryDto> response =

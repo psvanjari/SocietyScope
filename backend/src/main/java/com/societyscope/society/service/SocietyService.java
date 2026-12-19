@@ -78,6 +78,21 @@ public class SocietyService {
         return toDto(savedSociety);
     }
 
+    @Transactional(readOnly = true)
+    public Society requireSocietyById(Long id) {
+
+        if (id == null) {
+            throw new BusinessValidationException(
+                    "Society ID cannot be null."
+            );
+        }
+
+        return societyRepository.findWithDetailsById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Society not found with id: " + id
+                ));
+    }
+
     // LIST SOCIETIES
     public PageResponse<SocietyDto> listSocieties(
             String localityCode,

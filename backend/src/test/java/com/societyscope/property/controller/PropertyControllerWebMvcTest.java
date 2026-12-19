@@ -2,11 +2,15 @@
 package com.societyscope.property.controller;
 
 import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
+import com.societyscope.infrastructure.security.JwtService;
+import com.societyscope.infrastructure.security.RestAccessDeniedHandler;
+import com.societyscope.infrastructure.security.RestAuthenticationEntryPoint;
 import com.societyscope.infrastructure.security.SecurityConfig;
 import com.societyscope.infrastructure.web.PageResponse;
 import com.societyscope.property.dto.PropertySummaryDto;
 import com.societyscope.property.service.PropertyService;
 
+import com.societyscope.user.service.SocietyScopeUserDetailsService;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +37,18 @@ class PropertyControllerWebMvcTest {
 
     @MockitoBean
     private PropertyService propertyService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private SocietyScopeUserDetailsService societyScopeUserDetailsService;
+
+    @MockitoBean
+    private RestAuthenticationEntryPoint restAuthenticationEntryPoint;
+
+    @MockitoBean
+    private RestAccessDeniedHandler restAccessDeniedHandler;
 
     // ----------------------------------------------------
     // 1. Invalid enum should return 400

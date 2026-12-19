@@ -3,12 +3,16 @@ package com.societyscope.society.controller;
 
 import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
 import com.societyscope.infrastructure.exception.ResourceNotFoundException;
+import com.societyscope.infrastructure.security.JwtService;
+import com.societyscope.infrastructure.security.RestAccessDeniedHandler;
+import com.societyscope.infrastructure.security.RestAuthenticationEntryPoint;
 import com.societyscope.infrastructure.security.SecurityConfig;
 import com.societyscope.society.dto.CreateSocietyRequest;
 import com.societyscope.society.dto.SocietyDto;
 import com.societyscope.society.entity.VerificationStatus;
 import com.societyscope.society.service.SocietyService;
 
+import com.societyscope.user.service.SocietyScopeUserDetailsService;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +40,18 @@ class SocietyControllerWebMvcTest {
 
     @MockitoBean
     private SocietyService societyService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private SocietyScopeUserDetailsService societyScopeUserDetailsService;
+
+    @MockitoBean
+    private RestAuthenticationEntryPoint restAuthenticationEntryPoint;
+
+    @MockitoBean
+    private RestAccessDeniedHandler restAccessDeniedHandler;
 
     // ----------------------------------------------------
     // 1. Valid POST should return 201 Created

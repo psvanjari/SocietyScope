@@ -13,7 +13,10 @@ import com.societyscope.infrastructure.web.PageResponse;
 // Use the actual exception package in your project.
 import com.societyscope.infrastructure.exception.BusinessValidationException;
 import com.societyscope.infrastructure.exception.ResourceNotFoundException;
+import com.societyscope.infrastructure.security.AuthenticatedUser;
 
+import com.societyscope.user.entity.UserRole;
+import com.societyscope.user.service.UserLookupService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +30,8 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(readOnly = true)
 public class PropertyService {
+
+
 
     private static final int MAX_PAGE_SIZE = 50;
 
@@ -43,19 +48,22 @@ public class PropertyService {
     private final GeographyService geographyService;
     private final SocietyService societyService;
     private final DataSourceService dataSourceService;
+    private final UserLookupService userLookupService;
 
     public PropertyService(
             PropertyRepository propertyRepository,
             AmenityRepository amenityRepository,
             GeographyService geographyService,
             SocietyService societyService,
-            DataSourceService dataSourceService
+            DataSourceService dataSourceService,
+            UserLookupService userLookupService
     ) {
         this.propertyRepository = propertyRepository;
         this.amenityRepository = amenityRepository;
         this.geographyService = geographyService;
         this.societyService = societyService;
         this.dataSourceService = dataSourceService;
+        this.userLookupService = userLookupService;
     }
 
     // 1. List active amenities
@@ -75,7 +83,7 @@ public class PropertyService {
 
     // 2. Create a property submission
     @Transactional
-    public PropertyDetailDto createProperty(CreatePropertyRequest request) {
+    public PropertyDetailDto createProperty(CreatePropertyRequest request, Long submitterUserId) {
 
         validateRoomConfiguration(request);
         validateCarpetArea(request);
@@ -105,6 +113,8 @@ public class PropertyService {
         var dataSource =
                 dataSourceService.requireActiveSourceByCode("USER_SUBMISSION");
 
+        var submitter = userLookupService.requireActiveUserById(submitterUserId);
+
         // Resolve and validate amenities
         List<Amenity> amenities =
                 resolveAmenities(request.amenityCodes());
@@ -114,6 +124,7 @@ public class PropertyService {
                 locality,
                 society,
                 dataSource,
+                submitter,
                 request.propertyTitle().trim(),
                 request.propertyType(),
                 request.roomConfiguration(),
@@ -237,41 +248,7 @@ public class PropertyService {
             String sortDir
     ) {
 
-        if (page < 0) {
-            throw new BusinessValidationException(
-                    "Page number cannot be negative."
-            );
-        }
-
-        int pageSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
-
-        String field = (sortBy == null || sortBy.isBlank())
-                ? "createdAt"
-                : sortBy.trim();
-
-        if (!ALLOWED_SORT_FIELDS.contains(field)) {
-            throw new BusinessValidationException(
-                    "Invalid sort field: " + field
-            );
-        }
-
-        Sort.Direction direction;
-
-        try {
-            direction = (sortDir == null || sortDir.isBlank())
-                    ? Sort.Direction.DESC
-                    : Sort.Direction.fromString(sortDir);
-        } catch (IllegalArgumentException exception) {
-            throw new BusinessValidationException(
-                    "Invalid sort direction. Use ASC or DESC."
-            );
-        }
-
-        Pageable pageable = PageRequest.of(
-                page,
-                pageSize,
-                Sort.by(direction, field)
-        );
+        Pageable pageable = buildPageable(page, size, sortBy, sortDir);
 
         Page<Property> propertyPage;
 
@@ -300,8 +277,11 @@ public class PropertyService {
         return PageResponse.from(dtoPage);
     }
 
-    // 7. Get property details by ID
-    public PropertyDetailDto getPropertyById(Long id) {
+    // 7. Get property details by ID with visibility enforcement
+    public PropertyDetailDto getPropertyById(
+            Long id,
+            AuthenticatedUser viewer
+    ) {
 
         Property property = propertyRepository
                 .findDetailedById(id)
@@ -309,7 +289,40 @@ public class PropertyService {
                         "Property not found with id: " + id
                 ));
 
+        if (!canViewProperty(property, viewer)) {
+            throw new ResourceNotFoundException(
+                    "Property not found with id: " + id
+            );
+        }
+
         return toDetailDto(property);
+    }
+
+    private boolean canViewProperty(
+            Property property,
+            AuthenticatedUser viewer
+    ) {
+
+        if (property.getListingStatus() == ListingStatus.APPROVED
+                && !property.isSampleData()) {
+            return true;
+        }
+
+        if (viewer == null) {
+            return false;
+        }
+
+        boolean isModeratorOrAdmin =
+                viewer.role() == UserRole.MODERATOR
+                        || viewer.role() == UserRole.ADMIN;
+
+        boolean isSubmitter = property.getSubmittedByUser() != null
+                && Objects.equals(
+                        property.getSubmittedByUser().getId(),
+                        viewer.userId()
+                );
+
+        return isModeratorOrAdmin || isSubmitter;
     }
 
     // 8. Convert Property entity into summary DTO
@@ -376,6 +389,69 @@ public class PropertyService {
                 amenities,
                 property.getUpdatedAt()
         );
+    }
+
+    private Pageable buildPageable(
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
+        if (page < 0) {
+            throw new BusinessValidationException(
+                    "Page number cannot be negative."
+            );
+        }
+
+        int pageSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+
+        String field = (sortBy == null || sortBy.isBlank())
+                ? "createdAt"
+                : sortBy.trim();
+
+        if (!ALLOWED_SORT_FIELDS.contains(field)) {
+            throw new BusinessValidationException(
+                    "Invalid sort field: " + field
+            );
+        }
+
+        Sort.Direction direction;
+
+        try {
+            direction = (sortDir == null || sortDir.isBlank())
+                    ? Sort.Direction.DESC
+                    : Sort.Direction.fromString(sortDir);
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessValidationException(
+                    "Invalid sort direction. Use ASC or DESC."
+            );
+        }
+
+        return PageRequest.of(
+                page,
+                pageSize,
+                Sort.by(direction, field)
+        );
+    }
+
+    public PageResponse<PropertySummaryDto> listMyProperties(
+            Long ownerUserId,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
+        if (ownerUserId == null) {
+            throw new BusinessValidationException("User ID is required.");
+        }
+
+        Pageable pageable = buildPageable(page, size, sortBy, sortDir);
+
+        Page<PropertySummaryDto> dtoPage =
+                propertyRepository.findBySubmittedByUserId(ownerUserId, pageable)
+                        .map(this::toSummaryDto);
+
+        return PageResponse.from(dtoPage);
     }
 
     private String trimToNull(String value) {

@@ -2,10 +2,24 @@
 package com.societyscope.property.controller;
 
 import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
+import com.societyscope.infrastructure.security.AuthenticatedUser;
+import com.societyscope.infrastructure.security.JwtService;
+import com.societyscope.infrastructure.security.RestAccessDeniedHandler;
+import com.societyscope.infrastructure.security.RestAuthenticationEntryPoint;
+import com.societyscope.infrastructure.security.SecurityConfig;
 import com.societyscope.infrastructure.web.PageResponse;
+import com.societyscope.property.dto.CreatePropertyRequest;
+import com.societyscope.property.dto.PropertyDetailDto;
 import com.societyscope.property.dto.PropertySummaryDto;
+import com.societyscope.property.entity.CarpetAreaStatus;
+import com.societyscope.property.entity.ListingStatus;
+import com.societyscope.property.entity.PropertyType;
+import com.societyscope.property.entity.RoomConfiguration;
 import com.societyscope.property.service.PropertyService;
 
+import com.societyscope.user.entity.AccountStatus;
+import com.societyscope.user.entity.UserRole;
+import com.societyscope.user.service.SocietyScopeUserDetailsService;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,16 +28,24 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(PropertyController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({
+        GlobalExceptionHandler.class,
+        SecurityConfig.class,
+        RestAuthenticationEntryPoint.class,
+        RestAccessDeniedHandler.class
+})
 class PropertyControllerWebMvcTest {
 
     @Autowired
@@ -31,6 +53,22 @@ class PropertyControllerWebMvcTest {
 
     @MockitoBean
     private PropertyService propertyService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private SocietyScopeUserDetailsService societyScopeUserDetailsService;
+
+    private AuthenticatedUser testUser(Long id, UserRole role) {
+        return new AuthenticatedUser(
+                id,
+                "user" + id + "@societyscope.dev",
+                "hash",
+                role,
+                AccountStatus.ACTIVE
+        );
+    }
 
     // ----------------------------------------------------
     // 1. Invalid enum should return 400
@@ -40,6 +78,7 @@ class PropertyControllerWebMvcTest {
     void createProperty_shouldReturn400ForInvalidEnum() throws Exception {
 
         mockMvc.perform(post("/api/v1/properties")
+                        .with(user(testUser(42L, UserRole.USER)))
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {
@@ -69,6 +108,7 @@ class PropertyControllerWebMvcTest {
     void createProperty_shouldReturn400ForEmptyRequest() throws Exception {
 
         mockMvc.perform(post("/api/v1/properties")
+                        .with(user(testUser(42L, UserRole.USER)))
                         .contentType(APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
@@ -78,7 +118,63 @@ class PropertyControllerWebMvcTest {
     }
 
     // ----------------------------------------------------
-    // 3. Approved property listing should return 200
+    // 3. Valid POST should pass authenticated submitter ID
+    // ----------------------------------------------------
+
+    @Test
+    void createProperty_shouldReturn201AndPassSubmitterUserId() throws Exception {
+
+        PropertyDetailDto created = new PropertyDetailDto(
+                55L,
+                "2 BHK in Hinjawadi",
+                PropertyType.APARTMENT,
+                RoomConfiguration.BHK,
+                (short) 2,
+                BigDecimal.valueOf(22000),
+                CarpetAreaStatus.KNOWN,
+                BigDecimal.valueOf(700),
+                null,
+                ListingStatus.PENDING_REVIEW,
+                "HINJEWADI",
+                "Hinjawadi",
+                null,
+                null,
+                Instant.now(),
+                null,
+                null,
+                "USER_SUBMISSION",
+                false,
+                List.of(),
+                Instant.now()
+        );
+
+        when(propertyService.createProperty(any(CreatePropertyRequest.class), eq(42L)))
+                .thenReturn(created);
+
+        mockMvc.perform(post("/api/v1/properties")
+                        .with(user(testUser(42L, UserRole.USER)))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "propertyTitle": "2 BHK in Hinjawadi",
+                                    "propertyType": "APARTMENT",
+                                    "roomConfiguration": "BHK",
+                                    "bhk": 2,
+                                    "carpetAreaStatus": "KNOWN",
+                                    "carpetAreaSqft": 700,
+                                    "monthlyRentInr": 22000
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(55))
+                .andExpect(jsonPath("$.listingStatus").value("PENDING_REVIEW"));
+
+        verify(propertyService).createProperty(any(CreatePropertyRequest.class), eq(42L));
+    }
+
+    // ----------------------------------------------------
+    // 4. Approved property listing should return 200 publicly
     // ----------------------------------------------------
 
     @Test
@@ -121,5 +217,88 @@ class PropertyControllerWebMvcTest {
                 eq("createdAt"),
                 eq("DESC")
         );
+    }
+
+    // ----------------------------------------------------
+    // 5. My properties requires authentication (401 when anon)
+    // ----------------------------------------------------
+
+    @Test
+    void listMyProperties_shouldReturn401WhenUnauthenticated() throws Exception {
+
+        mockMvc.perform(get("/api/v1/properties/mine"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void listMyProperties_shouldReturn200ForAuthenticatedOwner() throws Exception {
+
+        PageResponse<PropertySummaryDto> response = new PageResponse<>(
+                List.of(),
+                0,
+                10,
+                0,
+                0,
+                true,
+                true
+        );
+
+        when(propertyService.listMyProperties(42L, 0, 10, "createdAt", "DESC"))
+                .thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/properties/mine")
+                        .with(user(testUser(42L, UserRole.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
+
+        verify(propertyService).listMyProperties(42L, 0, 10, "createdAt", "DESC");
+    }
+
+    // ----------------------------------------------------
+    // 6. Property detail forwards viewer context
+    // ----------------------------------------------------
+
+    @Test
+    void getPropertyById_shouldPassViewerContext() throws Exception {
+
+        AuthenticatedUser moderator = testUser(7L, UserRole.MODERATOR);
+
+        PropertyDetailDto detail = new PropertyDetailDto(
+                55L,
+                "Pending Listing",
+                PropertyType.APARTMENT,
+                RoomConfiguration.BHK,
+                (short) 2,
+                BigDecimal.valueOf(22000),
+                CarpetAreaStatus.KNOWN,
+                BigDecimal.valueOf(700),
+                null,
+                ListingStatus.PENDING_REVIEW,
+                "HINJEWADI",
+                "Hinjawadi",
+                null,
+                null,
+                Instant.now(),
+                null,
+                null,
+                "USER_SUBMISSION",
+                false,
+                List.of(),
+                Instant.now()
+        );
+
+        when(propertyService.getPropertyById(55L, moderator))
+                .thenReturn(detail);
+
+        mockMvc.perform(get("/api/v1/properties/55")
+                        .with(user(moderator)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(55))
+                .andExpect(jsonPath("$.listingStatus").value("PENDING_REVIEW"));
+
+        verify(propertyService).getPropertyById(55L, moderator);
     }
 }

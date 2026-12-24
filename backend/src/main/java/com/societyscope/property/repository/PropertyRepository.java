@@ -39,7 +39,18 @@ public interface PropertyRepository extends JpaRepository<Property, Long> {
             "society",
             "dataSource",
             "propertyAmenities",
-            "propertyAmenities.amenity"
+            "propertyAmenities.amenity",
+            "submittedByUser"
     })
     Optional<Property> findDetailedById(Long id);
+
+    @EntityGraph(attributePaths = {
+            "locality",
+            "locality.metropolitanRegion",
+            "society"
+    })
+    Page<Property> findBySubmittedByUserId(
+            Long submittedByUserId,
+            Pageable pageable
+    );
 }

@@ -5,6 +5,7 @@ import com.societyscope.geospatial.entity.Locality;
 import com.societyscope.society.entity.Society;
 import com.societyscope.infrastructure.persistence.BaseAuditableEntity;
 
+import com.societyscope.user.entity.User;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -90,6 +91,14 @@ public class Property extends BaseAuditableEntity {
     )
     private List<PropertyAmenity> propertyAmenities = new ArrayList<>();
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "submitted_by_user_id")
+    private User submittedByUser;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reviewed_by_user_id")
+    private User reviewedByUser;
+
     protected Property() {
     }
 
@@ -97,6 +106,7 @@ public class Property extends BaseAuditableEntity {
             Locality locality,
             Society society,
             DataSource dataSource,
+            User submittedByUser,
             String propertyTitle,
             PropertyType propertyType,
             RoomConfiguration roomConfiguration,
@@ -111,6 +121,7 @@ public class Property extends BaseAuditableEntity {
         this.locality = locality;
         this.society = society;
         this.dataSource = dataSource;
+        this.submittedByUser = submittedByUser;
         this.propertyTitle = propertyTitle;
         this.propertyType = propertyType;
         this.roomConfiguration = roomConfiguration;
@@ -211,5 +222,13 @@ public class Property extends BaseAuditableEntity {
 
     public List<PropertyAmenity> getPropertyAmenities() {
         return propertyAmenities;
+    }
+
+    public User getSubmittedByUser() {
+        return submittedByUser;
+    }
+
+    public User getReviewedByUser() {
+        return reviewedByUser;
     }
 }

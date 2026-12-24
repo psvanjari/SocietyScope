@@ -3,16 +3,23 @@ package com.societyscope.society.controller;
 
 import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
 import com.societyscope.infrastructure.exception.ResourceNotFoundException;
+import com.societyscope.infrastructure.security.JwtService;
+import com.societyscope.infrastructure.security.RestAccessDeniedHandler;
+import com.societyscope.infrastructure.security.RestAuthenticationEntryPoint;
+import com.societyscope.infrastructure.security.SecurityConfig;
 import com.societyscope.society.dto.CreateSocietyRequest;
 import com.societyscope.society.dto.SocietyDto;
+import com.societyscope.society.dto.UpdateSocietyRequest;
 import com.societyscope.society.entity.VerificationStatus;
 import com.societyscope.society.service.SocietyService;
 
+import com.societyscope.user.service.SocietyScopeUserDetailsService;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -26,7 +33,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(SocietyController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({
+        GlobalExceptionHandler.class,
+        SecurityConfig.class,
+        RestAuthenticationEntryPoint.class,
+        RestAccessDeniedHandler.class
+})
 class SocietyControllerWebMvcTest {
 
     @Autowired
@@ -35,11 +47,18 @@ class SocietyControllerWebMvcTest {
     @MockitoBean
     private SocietyService societyService;
 
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private SocietyScopeUserDetailsService societyScopeUserDetailsService;
+
     // ----------------------------------------------------
     // 1. Valid POST should return 201 Created
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void createSociety_shouldReturn201WhenRequestIsValid() throws Exception {
 
         SocietyDto response = new SocietyDto(
@@ -84,6 +103,7 @@ class SocietyControllerWebMvcTest {
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void createSociety_shouldReturn400WhenFieldsAreInvalid() throws Exception {
 
         mockMvc.perform(post("/api/v1/societies")
@@ -107,6 +127,7 @@ class SocietyControllerWebMvcTest {
     // ----------------------------------------------------
 
     @Test
+    @WithMockUser
     void createSociety_shouldReturn400WhenJsonIsMalformed() throws Exception {
 
         mockMvc.perform(post("/api/v1/societies")
@@ -159,5 +180,82 @@ class SocietyControllerWebMvcTest {
                 ));
 
         verifyNoInteractions(societyService);
+    }
+
+    // ----------------------------------------------------
+    // 6. RBAC checks for PATCH /api/v1/societies/{id}
+    // ----------------------------------------------------
+
+    @Test
+    void updateSociety_shouldReturn401WhenUnauthenticated() throws Exception {
+
+        mockMvc.perform(patch("/api/v1/societies/10")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "societyName": "Updated Society",
+                                    "coordinateAccuracyM": 10.00
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        verifyNoInteractions(societyService);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    void updateSociety_shouldReturn403WhenAuthenticatedAsUser() throws Exception {
+
+        mockMvc.perform(patch("/api/v1/societies/10")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "societyName": "Updated Society",
+                                    "coordinateAccuracyM": 10.00
+                                }
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        verifyNoInteractions(societyService);
+    }
+
+    @Test
+    @WithMockUser(roles = "MODERATOR")
+    void updateSociety_shouldReturn200WhenAuthenticatedAsModerator() throws Exception {
+
+        SocietyDto updated = new SocietyDto(
+                10L,
+                "Updated Society",
+                VerificationStatus.PENDING,
+                BigDecimal.valueOf(10),
+                "HINJEWADI",
+                "Hinjewadi",
+                "PMRDA",
+                "IN-MH-PMR",
+                Instant.now(),
+                Instant.now()
+        );
+
+        when(societyService.updateSociety(eq(10L), any(UpdateSocietyRequest.class)))
+                .thenReturn(updated);
+
+        mockMvc.perform(patch("/api/v1/societies/10")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "societyName": "Updated Society",
+                                    "coordinateAccuracyM": 10.00
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.societyName").value("Updated Society"));
+
+        verify(societyService).updateSociety(eq(10L), any(UpdateSocietyRequest.class));
     }
 }

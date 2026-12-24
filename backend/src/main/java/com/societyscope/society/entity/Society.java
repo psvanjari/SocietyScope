@@ -2,6 +2,7 @@
 package com.societyscope.society.entity;
 
 import com.societyscope.geospatial.entity.Locality;
+import com.societyscope.infrastructure.exception.BusinessValidationException;
 import com.societyscope.infrastructure.persistence.BaseAuditableEntity;
 
 import jakarta.persistence.Column;
@@ -93,11 +94,27 @@ public class Society extends BaseAuditableEntity {
         return verificationStatus;
     }
 
-    public void markVerified() {
+
+    public void verify() {
+        if (verificationStatus != VerificationStatus.PENDING
+                && verificationStatus != VerificationStatus.UNVERIFIED
+                && verificationStatus != VerificationStatus.REJECTED) {
+            throw new BusinessValidationException(
+                    "Society cannot be verified from its current status"
+            );
+        }
+
         this.verificationStatus = VerificationStatus.VERIFIED;
     }
 
-    public void markRejected() {
+    public void reject() {
+        if (verificationStatus != VerificationStatus.PENDING
+                && verificationStatus != VerificationStatus.UNVERIFIED) {
+            throw new BusinessValidationException(
+                    "Only pending or unverified societies can be rejected"
+            );
+        }
+
         this.verificationStatus = VerificationStatus.REJECTED;
     }
 }

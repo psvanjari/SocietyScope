@@ -2,6 +2,7 @@ package com.societyscope.property.entity;
 
 import com.societyscope.dataimport.entity.DataSource;
 import com.societyscope.geospatial.entity.Locality;
+import com.societyscope.infrastructure.exception.BusinessValidationException;
 import com.societyscope.society.entity.Society;
 import com.societyscope.infrastructure.persistence.BaseAuditableEntity;
 
@@ -135,6 +136,47 @@ public class Property extends BaseAuditableEntity {
 
         this.listingStatus = ListingStatus.PENDING_REVIEW;
         this.isSampleData = false;
+    }
+
+    public void approve(User reviewer, Instant publishedAt) {
+        if (listingStatus != ListingStatus.PENDING_REVIEW
+                && listingStatus != ListingStatus.REJECTED) {
+            throw new BusinessValidationException(
+                    "Only pending or rejected properties can be approved"
+            );
+        }
+
+        if (monthlyRentInr == null) {
+            throw new BusinessValidationException(
+                    "A property must have a monthly rent before approval"
+            );
+        }
+
+        this.listingStatus = ListingStatus.APPROVED;
+        this.reviewedByUser = java.util.Objects.requireNonNull(reviewer);
+        this.publishedAt = java.util.Objects.requireNonNull(publishedAt);
+    }
+
+    public void reject(User reviewer) {
+        if (listingStatus != ListingStatus.PENDING_REVIEW) {
+            throw new BusinessValidationException(
+                    "Only pending properties can be rejected"
+            );
+        }
+
+        this.listingStatus = ListingStatus.REJECTED;
+        this.reviewedByUser = java.util.Objects.requireNonNull(reviewer);
+        this.publishedAt = null;
+    }
+
+    public void archive() {
+        if (listingStatus != ListingStatus.APPROVED) {
+            throw new BusinessValidationException(
+                    "Only approved properties can be archived"
+            );
+        }
+
+        this.listingStatus = ListingStatus.ARCHIVED;
     }
 
     public void addAmenity(Amenity amenity) {

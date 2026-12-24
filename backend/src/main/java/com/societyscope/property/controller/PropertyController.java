@@ -1,6 +1,7 @@
 
 package com.societyscope.property.controller;
 
+import com.societyscope.infrastructure.security.AuthenticatedUser;
 import com.societyscope.infrastructure.web.PageResponse;
 import com.societyscope.property.dto.AmenityDto;
 import com.societyscope.property.dto.CreatePropertyRequest;
@@ -11,6 +12,8 @@ import com.societyscope.property.service.PropertyService;
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -39,11 +42,16 @@ public class PropertyController {
     // POST /api/v1/properties
     @PostMapping("/properties")
     public ResponseEntity<PropertyDetailDto> createProperty(
-            @Valid @RequestBody CreatePropertyRequest request
+            @Valid @RequestBody CreatePropertyRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
     ) {
 
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication is required");
+        }
+
         PropertyDetailDto createdProperty =
-                propertyService.createProperty(request);
+                propertyService.createProperty(request, currentUser.userId());
 
         URI location = ServletUriComponentsBuilder
                 .fromCurrentContextPath()
@@ -77,14 +85,40 @@ public class PropertyController {
         );
     }
 
+    // GET /api/v1/properties/mine
+    @GetMapping("/properties/mine")
+    public ResponseEntity<PageResponse<PropertySummaryDto>> listMyProperties(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "DESC") String sortDir
+    ) {
+
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication is required");
+        }
+
+        return ResponseEntity.ok(
+                propertyService.listMyProperties(
+                        currentUser.userId(),
+                        page,
+                        size,
+                        sortBy,
+                        sortDir
+                )
+        );
+    }
+
     // GET /api/v1/properties/{id}
     @GetMapping("/properties/{id}")
     public ResponseEntity<PropertyDetailDto> getPropertyById(
-            @PathVariable Long id
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
     ) {
 
         return ResponseEntity.ok(
-                propertyService.getPropertyById(id)
+                propertyService.getPropertyById(id, currentUser)
         );
     }
 }

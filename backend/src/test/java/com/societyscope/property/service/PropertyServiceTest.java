@@ -14,7 +14,13 @@ import com.societyscope.property.repository.PropertyRepository;
 import com.societyscope.society.entity.Society;
 import com.societyscope.society.service.SocietyService;
 import com.societyscope.infrastructure.exception.BusinessValidationException;
+import com.societyscope.infrastructure.exception.ResourceNotFoundException;
+import com.societyscope.infrastructure.security.AuthenticatedUser;
+import com.societyscope.user.entity.AccountStatus;
+import com.societyscope.user.entity.User;
+import com.societyscope.user.entity.UserRole;
 
+import com.societyscope.user.service.UserLookupService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,11 +61,16 @@ class PropertyServiceTest {
     @Mock
     private DataSourceService dataSourceService;
 
+    @Mock
+    private UserLookupService userLookupService;
+
     @InjectMocks
     private PropertyService propertyService;
 
     private Locality locality;
     private DataSource dataSource;
+    private User submitter;
+    private final Long submitterUserId = 42L;
 
     @BeforeEach
     void setUp() {
@@ -77,6 +88,9 @@ class PropertyServiceTest {
 
         dataSource = mock(DataSource.class);
         lenient().when(dataSource.getSourceCode()).thenReturn("USER_SUBMISSION");
+
+        submitter = mock(User.class);
+        lenient().when(submitter.getId()).thenReturn(submitterUserId);
     }
 
     // ----------------------------------------------------
@@ -96,7 +110,7 @@ class PropertyServiceTest {
 
         assertThrows(
                 BusinessValidationException.class,
-                () -> propertyService.createProperty(request)
+                () -> propertyService.createProperty(request, submitterUserId)
         );
 
         verify(propertyRepository, never()).save(any());
@@ -119,7 +133,7 @@ class PropertyServiceTest {
 
         assertThrows(
                 BusinessValidationException.class,
-                () -> propertyService.createProperty(request)
+                () -> propertyService.createProperty(request, submitterUserId)
         );
 
         verify(propertyRepository, never()).save(any());
@@ -142,7 +156,7 @@ class PropertyServiceTest {
 
         assertThrows(
                 BusinessValidationException.class,
-                () -> propertyService.createProperty(request)
+                () -> propertyService.createProperty(request, submitterUserId)
         );
 
         verify(propertyRepository, never()).save(any());
@@ -165,7 +179,7 @@ class PropertyServiceTest {
 
         assertThrows(
                 BusinessValidationException.class,
-                () -> propertyService.createProperty(request)
+                () -> propertyService.createProperty(request, submitterUserId)
         );
 
         verify(propertyRepository, never()).save(any());
@@ -193,7 +207,7 @@ class PropertyServiceTest {
 
         assertThrows(
                 BusinessValidationException.class,
-                () -> propertyService.createProperty(request)
+                () -> propertyService.createProperty(request, submitterUserId)
         );
 
         verify(propertyRepository, never()).save(any());
@@ -212,6 +226,9 @@ class PropertyServiceTest {
         when(dataSourceService.requireActiveSourceByCode("USER_SUBMISSION"))
                 .thenReturn(dataSource);
 
+        when(userLookupService.requireActiveUserById(submitterUserId))
+                .thenReturn(submitter);
+
         when(amenityRepository.findByAmenityCodeInIgnoreCaseAndIsActiveTrue(
                 anyCollection()
         )).thenReturn(List.of());
@@ -226,7 +243,7 @@ class PropertyServiceTest {
 
         assertThrows(
                 BusinessValidationException.class,
-                () -> propertyService.createProperty(request)
+                () -> propertyService.createProperty(request, submitterUserId)
         );
 
         verify(propertyRepository, never()).save(any());
@@ -245,6 +262,9 @@ class PropertyServiceTest {
 
         when(dataSourceService.requireActiveSourceByCode("USER_SUBMISSION"))
                 .thenReturn(dataSource);
+
+        when(userLookupService.requireActiveUserById(submitterUserId))
+                .thenReturn(submitter);
 
         Amenity amenity = mock(Amenity.class);
 
@@ -281,14 +301,17 @@ class PropertyServiceTest {
                 Set.of("LIFT")
         );
 
-        var result = propertyService.createProperty(request);
+        var result = propertyService.createProperty(request, submitterUserId);
 
         assertEquals(ListingStatus.PENDING_REVIEW, result.listingStatus());
         assertFalse(result.isSampleData());
         assertEquals("USER_SUBMISSION", result.sourceCode());
         assertEquals(1, result.amenities().size());
 
-        verify(propertyRepository).save(any(Property.class));
+        var savedCaptor = org.mockito.ArgumentCaptor.forClass(Property.class);
+        verify(propertyRepository).save(savedCaptor.capture());
+        assertSame(submitter, savedCaptor.getValue().getSubmittedByUser());
+        verify(userLookupService).requireActiveUserById(submitterUserId);
         verify(propertyRepository).findDetailedById(100L);
     }
 
@@ -325,6 +348,133 @@ class PropertyServiceTest {
                         anyString(),
                         any()
                 );
+    }
+
+    // ----------------------------------------------------
+    // 9. Visibility enforcement for getPropertyById
+    // ----------------------------------------------------
+
+    @Test
+    void getPropertyById_shouldAllowApprovedNonSamplePropertyForAnonymousViewer() {
+        Property property = createMockProperty(200L, ListingStatus.APPROVED, false, submitterUserId);
+        when(propertyRepository.findDetailedById(200L)).thenReturn(Optional.of(property));
+
+        var result = propertyService.getPropertyById(200L, null);
+
+        assertEquals(200L, result.id());
+        assertEquals(ListingStatus.APPROVED, result.listingStatus());
+    }
+
+    @Test
+    void getPropertyById_shouldHidePendingPropertyFromAnonymousViewer() {
+        Property property = createMockProperty(201L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(201L)).thenReturn(Optional.of(property));
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> propertyService.getPropertyById(201L, null)
+        );
+    }
+
+    @Test
+    void getPropertyById_shouldHidePendingPropertyFromDifferentUser() {
+        Property property = createMockProperty(202L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(202L)).thenReturn(Optional.of(property));
+
+        AuthenticatedUser otherUser = createViewer(999L, UserRole.USER);
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> propertyService.getPropertyById(202L, otherUser)
+        );
+    }
+
+    @Test
+    void getPropertyById_shouldAllowPendingPropertyForSubmitter() {
+        Property property = createMockProperty(203L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(203L)).thenReturn(Optional.of(property));
+
+        AuthenticatedUser owner = createViewer(submitterUserId, UserRole.USER);
+        var result = propertyService.getPropertyById(203L, owner);
+
+        assertEquals(203L, result.id());
+        assertEquals(ListingStatus.PENDING_REVIEW, result.listingStatus());
+    }
+
+    @Test
+    void getPropertyById_shouldAllowPendingPropertyForModerator() {
+        Property property = createMockProperty(204L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(204L)).thenReturn(Optional.of(property));
+
+        AuthenticatedUser moderator = createViewer(77L, UserRole.MODERATOR);
+        var result = propertyService.getPropertyById(204L, moderator);
+
+        assertEquals(204L, result.id());
+    }
+
+    @Test
+    void getPropertyById_shouldHideSamplePropertyFromAnonymousViewer() {
+        Property property = createMockProperty(205L, ListingStatus.APPROVED, true, null);
+        when(propertyRepository.findDetailedById(205L)).thenReturn(Optional.of(property));
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> propertyService.getPropertyById(205L, null)
+        );
+    }
+
+    // ----------------------------------------------------
+    // 10. Owner listing query
+    // ----------------------------------------------------
+
+    @Test
+    void listMyProperties_shouldQueryByOwnerUserId() {
+        when(propertyRepository.findBySubmittedByUserId(eq(submitterUserId), any()))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        propertyService.listMyProperties(submitterUserId, 0, 10, "createdAt", "DESC");
+
+        verify(propertyRepository).findBySubmittedByUserId(eq(submitterUserId), any());
+    }
+
+    private Property createMockProperty(
+            Long id,
+            ListingStatus listingStatus,
+            boolean isSampleData,
+            Long ownerId
+    ) {
+        Property property = mock(Property.class);
+        lenient().when(property.getId()).thenReturn(id);
+        lenient().when(property.getPropertyTitle()).thenReturn("2 BHK Apartment");
+        lenient().when(property.getPropertyType()).thenReturn(PropertyType.APARTMENT);
+        lenient().when(property.getRoomConfiguration()).thenReturn(RoomConfiguration.BHK);
+        lenient().when(property.getBhk()).thenReturn((short) 2);
+        lenient().when(property.getMonthlyRentInr()).thenReturn(BigDecimal.valueOf(20000));
+        lenient().when(property.getCarpetAreaStatus()).thenReturn(CarpetAreaStatus.KNOWN);
+        lenient().when(property.getCarpetAreaSqft()).thenReturn(BigDecimal.valueOf(650));
+        lenient().when(property.getListingStatus()).thenReturn(listingStatus);
+        lenient().when(property.isSampleData()).thenReturn(isSampleData);
+        lenient().when(property.getLocality()).thenReturn(locality);
+        lenient().when(property.getDataSource()).thenReturn(dataSource);
+        lenient().when(property.getPropertyAmenities()).thenReturn(List.of());
+
+        if (ownerId != null) {
+            User owner = mock(User.class);
+            lenient().when(owner.getId()).thenReturn(ownerId);
+            lenient().when(property.getSubmittedByUser()).thenReturn(owner);
+        }
+
+        return property;
+    }
+
+    private AuthenticatedUser createViewer(Long userId, UserRole role) {
+        return new AuthenticatedUser(
+                userId,
+                "viewer" + userId + "@societyscope.dev",
+                "hash",
+                role,
+                AccountStatus.ACTIVE
+        );
     }
 
     // ----------------------------------------------------

@@ -10,6 +10,7 @@ import com.societyscope.society.service.SocietyService;
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -96,6 +97,7 @@ public class SocietyController {
 
     // UPDATE SOCIETY
     @PatchMapping("/{id}")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
     public ResponseEntity<SocietyDto> updateSociety(
             @PathVariable Long id,
 

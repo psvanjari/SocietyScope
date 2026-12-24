@@ -9,6 +9,7 @@ import com.societyscope.infrastructure.security.RestAuthenticationEntryPoint;
 import com.societyscope.infrastructure.security.SecurityConfig;
 import com.societyscope.society.dto.CreateSocietyRequest;
 import com.societyscope.society.dto.SocietyDto;
+import com.societyscope.society.dto.UpdateSocietyRequest;
 import com.societyscope.society.entity.VerificationStatus;
 import com.societyscope.society.service.SocietyService;
 
@@ -32,7 +33,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(SocietyController.class)
-@Import({GlobalExceptionHandler.class, SecurityConfig.class})
+@Import({
+        GlobalExceptionHandler.class,
+        SecurityConfig.class,
+        RestAuthenticationEntryPoint.class,
+        RestAccessDeniedHandler.class
+})
 class SocietyControllerWebMvcTest {
 
     @Autowired
@@ -46,12 +52,6 @@ class SocietyControllerWebMvcTest {
 
     @MockitoBean
     private SocietyScopeUserDetailsService societyScopeUserDetailsService;
-
-    @MockitoBean
-    private RestAuthenticationEntryPoint restAuthenticationEntryPoint;
-
-    @MockitoBean
-    private RestAccessDeniedHandler restAccessDeniedHandler;
 
     // ----------------------------------------------------
     // 1. Valid POST should return 201 Created
@@ -180,5 +180,82 @@ class SocietyControllerWebMvcTest {
                 ));
 
         verifyNoInteractions(societyService);
+    }
+
+    // ----------------------------------------------------
+    // 6. RBAC checks for PATCH /api/v1/societies/{id}
+    // ----------------------------------------------------
+
+    @Test
+    void updateSociety_shouldReturn401WhenUnauthenticated() throws Exception {
+
+        mockMvc.perform(patch("/api/v1/societies/10")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "societyName": "Updated Society",
+                                    "coordinateAccuracyM": 10.00
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        verifyNoInteractions(societyService);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    void updateSociety_shouldReturn403WhenAuthenticatedAsUser() throws Exception {
+
+        mockMvc.perform(patch("/api/v1/societies/10")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "societyName": "Updated Society",
+                                    "coordinateAccuracyM": 10.00
+                                }
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        verifyNoInteractions(societyService);
+    }
+
+    @Test
+    @WithMockUser(roles = "MODERATOR")
+    void updateSociety_shouldReturn200WhenAuthenticatedAsModerator() throws Exception {
+
+        SocietyDto updated = new SocietyDto(
+                10L,
+                "Updated Society",
+                VerificationStatus.PENDING,
+                BigDecimal.valueOf(10),
+                "HINJEWADI",
+                "Hinjewadi",
+                "PMRDA",
+                "IN-MH-PMR",
+                Instant.now(),
+                Instant.now()
+        );
+
+        when(societyService.updateSociety(eq(10L), any(UpdateSocietyRequest.class)))
+                .thenReturn(updated);
+
+        mockMvc.perform(patch("/api/v1/societies/10")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "localityCode": "HINJEWADI",
+                                    "societyName": "Updated Society",
+                                    "coordinateAccuracyM": 10.00
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.societyName").value("Updated Society"));
+
+        verify(societyService).updateSociety(eq(10L), any(UpdateSocietyRequest.class));
     }
 }

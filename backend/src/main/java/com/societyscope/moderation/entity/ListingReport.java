@@ -90,7 +90,7 @@ public class ListingReport extends BaseAuditableEntity {
         if (reportStatus != ReportStatus.OPEN
                 && reportStatus != ReportStatus.UNDER_REVIEW) {
             throw new BusinessValidationException(
-                    "Only open or under-review reports can be closed"
+                    "Only open or under-review reports can be resolved, rejected, or closed"
             );
         }
 

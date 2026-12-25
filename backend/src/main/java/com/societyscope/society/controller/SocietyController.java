@@ -2,6 +2,7 @@
 package com.societyscope.society.controller;
 
 import com.societyscope.infrastructure.web.PageResponse;
+import com.societyscope.moderation.dto.UpdateCoordinatesRequest;
 import com.societyscope.society.dto.CreateSocietyRequest;
 import com.societyscope.society.dto.SocietyDto;
 import com.societyscope.society.dto.UpdateSocietyRequest;
@@ -108,5 +109,22 @@ public class SocietyController {
                 societyService.updateSociety(id, request);
 
         return ResponseEntity.ok(updated);
+    }
+
+    // UPDATE SOCIETY LOCATION
+    @PutMapping("/{id}/location")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+    public ResponseEntity<SocietyDto> updateSocietyLocation(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateCoordinatesRequest request
+    ) {
+
+        return ResponseEntity.ok(
+                societyService.updateSocietyLocation(
+                        id,
+                        request.latitude(),
+                        request.longitude()
+                )
+        );
     }
 }

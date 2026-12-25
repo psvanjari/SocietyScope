@@ -4,6 +4,7 @@ package com.societyscope.property.service;
 import com.societyscope.dataimport.entity.DataSource;
 import com.societyscope.dataimport.service.DataSourceService;
 import com.societyscope.geospatial.entity.Locality;
+import com.societyscope.geospatial.service.CoordinateValidator;
 import com.societyscope.geospatial.service.GeographyService;
 import com.societyscope.property.dto.CreatePropertyRequest;
 import com.societyscope.property.entity.Amenity;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.data.domain.PageImpl;
@@ -63,6 +65,9 @@ class PropertyServiceTest {
 
     @Mock
     private UserLookupService userLookupService;
+
+    @Spy
+    private CoordinateValidator coordinateValidator = new CoordinateValidator();
 
     @InjectMocks
     private PropertyService propertyService;

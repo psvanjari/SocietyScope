@@ -32,7 +32,9 @@ public record PropertyDetailDto(
         String sourceCode,
         boolean isSampleData,
         List<PropertyAmenityDto> amenities,
-        Instant updatedAt
+        Instant updatedAt,
+        Double latitude,
+        Double longitude
 
 ) {
 }

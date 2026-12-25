@@ -2,6 +2,7 @@
 package com.societyscope.property.service;
 
 import com.societyscope.dataimport.service.DataSourceService;
+import com.societyscope.geospatial.service.CoordinateValidator;
 import com.societyscope.geospatial.service.GeographyService;
 import com.societyscope.property.dto.*;
 import com.societyscope.property.entity.*;
@@ -15,15 +16,18 @@ import com.societyscope.infrastructure.exception.BusinessValidationException;
 import com.societyscope.infrastructure.exception.ResourceNotFoundException;
 import com.societyscope.infrastructure.security.AuthenticatedUser;
 
+import com.societyscope.user.entity.User;
 import com.societyscope.user.entity.UserRole;
 import com.societyscope.user.service.UserLookupService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -49,6 +53,7 @@ public class PropertyService {
     private final SocietyService societyService;
     private final DataSourceService dataSourceService;
     private final UserLookupService userLookupService;
+    private final CoordinateValidator coordinateValidator;
 
     public PropertyService(
             PropertyRepository propertyRepository,
@@ -56,7 +61,8 @@ public class PropertyService {
             GeographyService geographyService,
             SocietyService societyService,
             DataSourceService dataSourceService,
-            UserLookupService userLookupService
+            UserLookupService userLookupService,
+            CoordinateValidator coordinateValidator
     ) {
         this.propertyRepository = propertyRepository;
         this.amenityRepository = amenityRepository;
@@ -64,6 +70,7 @@ public class PropertyService {
         this.societyService = societyService;
         this.dataSourceService = dataSourceService;
         this.userLookupService = userLookupService;
+        this.coordinateValidator = coordinateValidator;
     }
 
     // 1. List active amenities
@@ -354,6 +361,7 @@ public class PropertyService {
     // 9. Convert Property entity into detail DTO
     private PropertyDetailDto toDetailDto(Property property) {
 
+        var coordinates = propertyRepository.findCoordinatesById(property.getId());
         PropertySummaryDto summary = toSummaryDto(property);
 
         List<PropertyAmenityDto> amenities =
@@ -387,7 +395,9 @@ public class PropertyService {
                 property.getDataSource().getSourceCode(),
                 property.isSampleData(),
                 amenities,
-                property.getUpdatedAt()
+                property.getUpdatedAt(),
+                coordinates.map(point -> point.getLatitude()).orElse(null),
+                coordinates.map(point -> point.getLongitude()).orElse(null)
         );
     }
 
@@ -458,5 +468,218 @@ public class PropertyService {
         return value == null || value.isBlank()
                 ? null
                 : value.trim();
+    }
+
+    // List properties by moderation status.
+    public PageResponse<PropertySummaryDto> listPropertiesByStatus(
+            ListingStatus status,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
+        if (status == null) {
+            throw new BusinessValidationException("Listing status is required.");
+        }
+
+        Pageable pageable = buildPageable(page, size, sortBy, sortDir);
+
+        Page<PropertySummaryDto> dtoPage =
+                propertyRepository.findByListingStatus(status, pageable)
+                        .map(this::toSummaryDto);
+
+        return PageResponse.from(dtoPage);
+    }
+
+    // Retrieve a property for moderation.
+    public Property requirePropertyForModeration(Long propertyId) {
+        if (propertyId == null) {
+            throw new BusinessValidationException("Property ID is required.");
+        }
+
+        return propertyRepository.findDetailedById(propertyId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Property not found with id: " + propertyId
+                ));
+    }
+
+    // Check whether a property has coordinates.
+    public boolean hasCoordinates(Long propertyId) {
+        return propertyRepository.findCoordinatesById(propertyId).isPresent();
+    }
+
+    // Update property coordinates using PostGIS.
+    @Transactional
+    public PropertyDetailDto updatePropertyLocation(
+            Long propertyId,
+            Double latitude,
+            Double longitude,
+            AuthenticatedUser currentUser
+    ) {
+        coordinateValidator.validateRequired(latitude, longitude);
+
+        if (currentUser == null) {
+            throw new BusinessValidationException("Authentication is required.");
+        }
+
+        Property property = requirePropertyForModeration(propertyId);
+
+        boolean isModeratorOrAdmin =
+                currentUser.role() == UserRole.MODERATOR
+                        || currentUser.role() == UserRole.ADMIN;
+
+        boolean isOwner = property.getSubmittedByUser() != null
+                && Objects.equals(
+                property.getSubmittedByUser().getId(),
+                currentUser.userId()
+        );
+
+        boolean ownerCanEdit =
+                isOwner &&
+                        (property.getListingStatus() == ListingStatus.PENDING_REVIEW
+                                || property.getListingStatus() == ListingStatus.REJECTED);
+
+        if (!isModeratorOrAdmin && !ownerCanEdit) {
+            throw new AccessDeniedException(
+                    "You are not allowed to update this property's coordinates."
+            );
+        }
+
+        updateLocation(propertyId, latitude, longitude);
+
+        Property updatedProperty = requirePropertyForModeration(propertyId);
+
+        return toDetailDto(updatedProperty);
+    }
+
+    // Internal PostGIS update.
+    private void updateLocation(
+            Long propertyId,
+            Double latitude,
+            Double longitude
+    ) {
+        coordinateValidator.validateRequired(latitude, longitude);
+
+        int updated = propertyRepository.updateLocation(
+                propertyId,
+                longitude,
+                latitude
+        );
+
+        if (updated != 1) {
+            throw new ResourceNotFoundException(
+                    "Property not found with id: " + propertyId
+            );
+        }
+    }
+
+    // Approve a property, optionally supplying its coordinates.
+    @Transactional
+    public PropertyApprovalResult approvePropertyForModeration(
+            Long propertyId,
+            User reviewer,
+            Double latitude,
+            Double longitude
+    ) {
+        if (reviewer == null) {
+            throw new BusinessValidationException("Reviewer is required.");
+        }
+
+        coordinateValidator.validateOptional(latitude, longitude);
+
+        Property property = requirePropertyForModeration(propertyId);
+
+        if (property.getListingStatus() != ListingStatus.PENDING_REVIEW
+                && property.getListingStatus() != ListingStatus.REJECTED) {
+            throw new BusinessValidationException(
+                    "Only pending or rejected properties can be approved."
+            );
+        }
+
+        if (property.getMonthlyRentInr() == null) {
+            throw new BusinessValidationException(
+                    "Monthly rent is required before approving a property."
+            );
+        }
+
+        // Four-eyes rule: the submitter cannot approve their own property.
+        if (property.getSubmittedByUser() != null
+                && Objects.equals(
+                property.getSubmittedByUser().getId(),
+                reviewer.getId()
+        )) {
+            throw new BusinessValidationException(
+                    "A property submitter cannot approve their own property."
+            );
+        }
+
+        // If coordinates are supplied, update them first.
+        if (latitude != null) {
+            updateLocation(propertyId, latitude, longitude);
+
+            // Native update clears the persistence context. Reload the entity.
+            property = requirePropertyForModeration(propertyId);
+        } else if (!hasCoordinates(propertyId)) {
+            throw new BusinessValidationException(
+                    "Coordinates are required before approving a property."
+            );
+        }
+
+        ListingStatus oldStatus = property.getListingStatus();
+
+        property.approve(reviewer, Instant.now());
+
+        Property savedProperty = propertyRepository.save(property);
+
+        Property detailedProperty = requirePropertyForModeration(
+                savedProperty.getId()
+        );
+
+        return new PropertyApprovalResult(detailedProperty, oldStatus);
+    }
+
+    // Retrieve an approved, non-sample property for public listing reports.
+    public Property requireApprovedPropertyForReporting(Long propertyId) {
+        Property property = requirePropertyForModeration(propertyId);
+
+        if (property.getListingStatus() != ListingStatus.APPROVED
+                || property.isSampleData()) {
+            throw new ResourceNotFoundException(
+                    "Property not found with id: " + propertyId
+            );
+        }
+
+        return property;
+    }
+
+    // Reject a pending property during moderation.
+    @Transactional
+    public PropertyApprovalResult rejectPropertyForModeration(
+            Long propertyId,
+            User reviewer
+    ) {
+        if (reviewer == null) {
+            throw new BusinessValidationException("Reviewer is required.");
+        }
+
+        Property property = requirePropertyForModeration(propertyId);
+        ListingStatus oldStatus = property.getListingStatus();
+
+        property.reject(reviewer);
+        Property savedProperty = propertyRepository.save(property);
+
+        return new PropertyApprovalResult(savedProperty, oldStatus);
+    }
+
+    // Archive an approved property during moderation.
+    @Transactional
+    public PropertyApprovalResult archivePropertyForModeration(Long propertyId) {
+        Property property = requirePropertyForModeration(propertyId);
+        ListingStatus oldStatus = property.getListingStatus();
+
+        property.archive();
+        Property savedProperty = propertyRepository.save(property);
+
+        return new PropertyApprovalResult(savedProperty, oldStatus);
     }
 }

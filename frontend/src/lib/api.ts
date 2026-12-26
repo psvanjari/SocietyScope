@@ -9,16 +9,23 @@ import type {
   RegisterRequest,
   UserSummary,
 } from "@/types/auth";
+import type { SavedProperty, SavedSociety } from "@/types/bookmark";
 import type { Locality, NearbyPlace } from "@/types/geography";
 import type { HealthResponse } from "@/types/health";
 import type {
+  Amenity,
   CreateListingReportRequest,
+  CreatePropertyRequest,
   ListingReportSummary,
   PropertyContact,
   PropertyDetail,
   PropertySearchParams,
   PropertySearchResult,
+  PropertySummary,
+  UpdateCoordinatesRequest,
+  UpsertPropertyContactRequest,
 } from "@/types/property";
+import type { CreateSocietyRequest, Society } from "@/types/society";
 import { getStoredToken } from "./auth-storage";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -337,5 +344,148 @@ export function reportProperty(
   return apiRequest<ListingReportSummary>(`/api/v1/properties/${id}/reports`, {
     method: "POST",
     body: payload,
+  });
+}
+
+export function fetchAmenities(signal?: AbortSignal): Promise<Amenity[]> {
+  return apiRequest<Amenity[]>("/api/v1/amenities", {
+    method: "GET",
+    token: null,
+    signal,
+  });
+}
+
+export function fetchSocieties(
+  params?: { localityCode?: string; search?: string; size?: number },
+  signal?: AbortSignal
+): Promise<PageResponse<Society>> {
+  const qs = buildQueryString({
+    localityCode: params?.localityCode,
+    search: params?.search,
+    size: params?.size ?? 50,
+  });
+  return apiRequest<PageResponse<Society>>(`/api/v1/societies${qs}`, {
+    method: "GET",
+    token: null,
+    signal,
+  });
+}
+
+export function createSociety(
+  payload: CreateSocietyRequest
+): Promise<Society> {
+  return apiRequest<Society>("/api/v1/societies", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function createProperty(
+  payload: CreatePropertyRequest
+): Promise<PropertyDetail> {
+  return apiRequest<PropertyDetail>("/api/v1/properties", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function fetchMyProperties(
+  page = 0,
+  size = 20,
+  signal?: AbortSignal
+): Promise<PageResponse<PropertySummary>> {
+  return apiRequest<PageResponse<PropertySummary>>(
+    `/api/v1/properties/mine?page=${page}&size=${size}`,
+    {
+      method: "GET",
+      signal,
+    }
+  );
+}
+
+export function updatePropertyLocation(
+  id: number | string,
+  payload: UpdateCoordinatesRequest
+): Promise<PropertyDetail> {
+  return apiRequest<PropertyDetail>(`/api/v1/properties/${id}/location`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function upsertPropertyContact(
+  id: number | string,
+  payload: UpsertPropertyContactRequest
+): Promise<PropertyContact> {
+  return apiRequest<PropertyContact>(`/api/v1/properties/${id}/contact`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function fetchSavedProperties(
+  page = 0,
+  size = 20,
+  signal?: AbortSignal
+): Promise<PageResponse<SavedProperty>> {
+  return apiRequest<PageResponse<SavedProperty>>(
+    `/api/v1/bookmarks/properties?page=${page}&size=${size}`,
+    {
+      method: "GET",
+      signal,
+    }
+  );
+}
+
+export function savePropertyBookmark(
+  propertyId: number | string,
+  note?: string
+): Promise<SavedProperty> {
+  return apiRequest<SavedProperty>(
+    `/api/v1/bookmarks/properties/${propertyId}`,
+    {
+      method: "POST",
+      body: note ? { note } : undefined,
+    }
+  );
+}
+
+export function removePropertyBookmark(
+  propertyId: number | string
+): Promise<void> {
+  return apiRequest<void>(`/api/v1/bookmarks/properties/${propertyId}`, {
+    method: "DELETE",
+  });
+}
+
+export function fetchSavedSocieties(
+  page = 0,
+  size = 20,
+  signal?: AbortSignal
+): Promise<PageResponse<SavedSociety>> {
+  return apiRequest<PageResponse<SavedSociety>>(
+    `/api/v1/bookmarks/societies?page=${page}&size=${size}`,
+    {
+      method: "GET",
+      signal,
+    }
+  );
+}
+
+export function saveSocietyBookmark(
+  societyId: number | string,
+  note?: string
+): Promise<SavedSociety> {
+  return apiRequest<SavedSociety>(`/api/v1/bookmarks/societies/${societyId}`, {
+    method: "POST",
+    body: note ? { note } : undefined,
+  });
+}
+
+export function removeSocietyBookmark(
+  societyId: number | string
+): Promise<void> {
+  return apiRequest<void>(`/api/v1/bookmarks/societies/${societyId}`, {
+    method: "DELETE",
   });
 }

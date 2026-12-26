@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import PriceAnalyticsCard from "@/components/analytics/PriceAnalyticsCard";
+import PropertyBookmarkActions from "@/components/property/PropertyBookmarkActions";
 import { useAuth } from "@/components/auth/AuthContext";
 import {
   ApiClientError,
@@ -294,6 +295,12 @@ export default function PropertyDetailView({
             </p>
           </div>
         </div>
+
+        <PropertyBookmarkActions
+          propertyId={property.id}
+          societyId={property.societyId}
+          societyName={property.societyName}
+        />
 
         {/* Key Facts Grid */}
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">

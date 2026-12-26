@@ -18,6 +18,7 @@ export default function Navbar() {
   const navItems: NavItem[] = [
     { href: "/", label: "Discover" },
     { href: "/submit", label: "Submit Listing" },
+    { href: "/dashboard", label: "My Listings" },
     { href: "/bookmarks", label: "Bookmarks" },
   ];
 

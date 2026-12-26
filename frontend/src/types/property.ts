@@ -122,6 +122,59 @@ export interface PropertySearchParams {
   sortDir?: "ASC" | "DESC";
 }
 
+export interface Amenity {
+  id: number;
+  amenityCode: string;
+  amenityName: string;
+  category: string;
+}
+
+export interface PropertySummary {
+  id: number;
+  propertyTitle: string;
+  propertyType: PropertyType;
+  roomConfiguration: RoomConfiguration;
+  bhk: number | null;
+  monthlyRentInr: number;
+  carpetAreaStatus: CarpetAreaStatus;
+  carpetAreaSqft: number | null;
+  furnishingStatus: FurnishingStatus | null;
+  listingStatus: ListingStatus;
+  localityCode: string;
+  localityName: string;
+  societyId: number | null;
+  societyName: string | null;
+  createdAt: string;
+}
+
+export interface CreatePropertyRequest {
+  localityCode: string;
+  societyId?: number | null;
+  propertyTitle: string;
+  propertyType: PropertyType;
+  roomConfiguration: RoomConfiguration;
+  bhk?: number | null;
+  carpetAreaStatus: CarpetAreaStatus;
+  carpetAreaSqft?: number | null;
+  monthlyRentInr: number;
+  furnishingStatus?: FurnishingStatus;
+  tenantPreference?: TenantPreference;
+  description?: string;
+  amenityCodes?: string[];
+}
+
+export interface UpdateCoordinatesRequest {
+  latitude: number;
+  longitude: number;
+}
+
+export interface UpsertPropertyContactRequest {
+  contactName: string;
+  phoneNumber?: string;
+  email?: string;
+  preferredContactMethod: PreferredContactMethod;
+}
+
 export interface CreateListingReportRequest {
   reportReason: ReportReason;
   description?: string;

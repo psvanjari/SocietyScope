@@ -145,7 +145,9 @@ class PropertyControllerWebMvcTest {
                 "USER_SUBMISSION",
                 false,
                 List.of(),
-                Instant.now()
+                Instant.now(),
+                null,
+                null
         );
 
         when(propertyService.createProperty(any(CreatePropertyRequest.class), eq(42L)))
@@ -287,7 +289,9 @@ class PropertyControllerWebMvcTest {
                 "USER_SUBMISSION",
                 false,
                 List.of(),
-                Instant.now()
+                Instant.now(),
+                null,
+                null
         );
 
         when(propertyService.getPropertyById(55L, moderator))
@@ -300,5 +304,59 @@ class PropertyControllerWebMvcTest {
                 .andExpect(jsonPath("$.listingStatus").value("PENDING_REVIEW"));
 
         verify(propertyService).getPropertyById(55L, moderator);
+    }
+
+    // ----------------------------------------------------
+    // 7. Update property coordinates
+    // ----------------------------------------------------
+
+    @Test
+    void updatePropertyLocation_shouldReturn200ForOwner() throws Exception {
+
+        AuthenticatedUser owner = testUser(42L, UserRole.USER);
+
+        PropertyDetailDto updated = new PropertyDetailDto(
+                55L,
+                "Pending Listing",
+                PropertyType.APARTMENT,
+                RoomConfiguration.BHK,
+                (short) 2,
+                BigDecimal.valueOf(22000),
+                CarpetAreaStatus.KNOWN,
+                BigDecimal.valueOf(700),
+                null,
+                ListingStatus.PENDING_REVIEW,
+                "HINJEWADI",
+                "Hinjawadi",
+                null,
+                null,
+                Instant.now(),
+                null,
+                null,
+                "USER_SUBMISSION",
+                false,
+                List.of(),
+                Instant.now(),
+                18.5913,
+                73.7389
+        );
+
+        when(propertyService.updatePropertyLocation(55L, 18.5913, 73.7389, owner))
+                .thenReturn(updated);
+
+        mockMvc.perform(put("/api/v1/properties/55/location")
+                        .with(user(owner))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "latitude": 18.5913,
+                                    "longitude": 73.7389
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latitude").value(18.5913))
+                .andExpect(jsonPath("$.longitude").value(73.7389));
+
+        verify(propertyService).updatePropertyLocation(55L, 18.5913, 73.7389, owner);
     }
 }

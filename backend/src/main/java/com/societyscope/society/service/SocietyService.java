@@ -2,6 +2,7 @@
 package com.societyscope.society.service;
 
 import com.societyscope.geospatial.entity.Locality;
+import com.societyscope.geospatial.service.CoordinateValidator;
 import com.societyscope.geospatial.service.GeographyService;
 import com.societyscope.infrastructure.exception.BusinessValidationException;
 import com.societyscope.infrastructure.exception.ConflictException;
@@ -11,6 +12,7 @@ import com.societyscope.society.dto.CreateSocietyRequest;
 import com.societyscope.society.dto.SocietyDto;
 import com.societyscope.society.dto.UpdateSocietyRequest;
 import com.societyscope.society.entity.Society;
+import com.societyscope.society.entity.VerificationStatus;
 import com.societyscope.society.repository.SocietyRepository;
 
 import org.springframework.data.domain.Page;
@@ -28,16 +30,19 @@ public class SocietyService {
 
     private final SocietyRepository societyRepository;
     private final GeographyService geographyService;
+    private final CoordinateValidator coordinateValidator;
 
     private static final Set<String> ALLOWED_SORT_FIELDS =
             Set.of("societyName", "id", "createdAt");
 
     public SocietyService(
             SocietyRepository societyRepository,
-            GeographyService geographyService
+            GeographyService geographyService,
+            CoordinateValidator coordinateValidator
     ) {
         this.societyRepository = societyRepository;
         this.geographyService = geographyService;
+        this.coordinateValidator=coordinateValidator;
     }
 
     // CREATE SOCIETY
@@ -264,6 +269,7 @@ public class SocietyService {
 
     // ENTITY TO DTO MAPPING
     private SocietyDto toDto(Society society) {
+        var coordinates = societyRepository.findCoordinatesById(society.getId());
 
         Locality locality = society.getLocality();
 
@@ -283,7 +289,9 @@ public class SocietyService {
                 jurisdictionCode,
                 locality.getMetropolitanRegion().getRegionCode(),
                 society.getCreatedAt(),
-                society.getUpdatedAt()
+                society.getUpdatedAt(),
+                coordinates.map(point -> point.getLatitude()).orElse(null),
+                coordinates.map(point -> point.getLongitude()).orElse(null)
         );
     }
 
@@ -306,5 +314,117 @@ public class SocietyService {
         }
 
         return value.trim();
+    }
+
+    public PageResponse<SocietyDto> listSocietiesByStatus(
+            VerificationStatus status,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
+        if (status == null) {
+            throw new BusinessValidationException(
+                    "Verification status is required."
+            );
+        }
+
+        if (page < 0) {
+            throw new BusinessValidationException(
+                    "Page number cannot be negative."
+            );
+        }
+
+        int pageSize = Math.max(1, Math.min(size, 50));
+
+        String field = sortBy == null || sortBy.isBlank()
+                ? "createdAt"
+                : sortBy.trim();
+
+        if (!ALLOWED_SORT_FIELDS.contains(field)) {
+            throw new BusinessValidationException(
+                    "Unsupported sort field: " + field
+            );
+        }
+
+        Sort.Direction direction;
+
+        try {
+            direction = Sort.Direction.fromString(
+                    sortDir == null || sortDir.isBlank()
+                            ? "desc"
+                            : sortDir
+            );
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessValidationException(
+                    "Invalid sort direction. Use ASC or DESC."
+            );
+        }
+
+        Pageable pageable = PageRequest.of(
+                page, pageSize, Sort.by(direction, field)
+        );
+
+        return PageResponse.from(
+                societyRepository.findByVerificationStatus(status, pageable)
+                        .map(this::toDto)
+        );
+    }
+
+    @Transactional
+    public SocietyDto updateSocietyLocation(
+            Long societyId,
+            Double latitude,
+            Double longitude
+    ) {
+        coordinateValidator.validateRequired(latitude, longitude);
+
+        // Confirm that the society exists.
+        requireSocietyById(societyId);
+
+        int updated = societyRepository.updateLocation(
+                societyId,
+                longitude,
+                latitude
+        );
+
+        if (updated != 1) {
+            throw new ResourceNotFoundException(
+                    "Society not found with id: " + societyId
+            );
+        }
+
+        // Native update clears the persistence context. Reload the entity.
+        Society updatedSociety = requireSocietyById(societyId);
+
+        return toDto(updatedSociety);
+    }
+
+    @Transactional
+    public VerificationTransitionResult verifySocietyForModeration(Long societyId) {
+        Society society = requireSocietyById(societyId);
+        VerificationStatus oldStatus = society.getVerificationStatus();
+
+        society.verify();
+        Society savedSociety = societyRepository.save(society);
+
+        return new VerificationTransitionResult(savedSociety, oldStatus);
+    }
+
+    @Transactional
+    public VerificationTransitionResult rejectSocietyForModeration(Long societyId) {
+        Society society = requireSocietyById(societyId);
+        VerificationStatus oldStatus = society.getVerificationStatus();
+
+        society.reject();
+        Society savedSociety = societyRepository.save(society);
+
+        return new VerificationTransitionResult(savedSociety, oldStatus);
+    }
+
+    public record VerificationTransitionResult(
+            Society society,
+            VerificationStatus oldStatus
+    ) {
     }
 }

@@ -16,6 +16,8 @@ public record SocietyDto(
         String jurisdictionCode,
         String regionCode,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Double latitude,
+        Double longitude
 ) {
 }

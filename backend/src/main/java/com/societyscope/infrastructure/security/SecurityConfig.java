@@ -75,6 +75,15 @@ public class SecurityConfig {
                         ).hasAnyRole("MODERATOR", "ADMIN")
 
                         .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/societies/*/location"
+                        ).hasAnyRole("MODERATOR", "ADMIN")
+
+                        .requestMatchers(
+                                "/api/v1/moderation/**"
+                        ).hasAnyRole("MODERATOR", "ADMIN")
+
+                        .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/health",
                                 "/actuator/health",

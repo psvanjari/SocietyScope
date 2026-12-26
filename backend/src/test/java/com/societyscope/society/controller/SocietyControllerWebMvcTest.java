@@ -71,7 +71,9 @@ class SocietyControllerWebMvcTest {
                 "PUNE",
                 "PUNE_METRO",
                 Instant.now(),
-                Instant.now()
+                Instant.now(),
+                null,
+                null
         );
 
         when(societyService.createSociety(any(CreateSocietyRequest.class)))
@@ -237,7 +239,9 @@ class SocietyControllerWebMvcTest {
                 "PMRDA",
                 "IN-MH-PMR",
                 Instant.now(),
-                Instant.now()
+                Instant.now(),
+                null,
+                null
         );
 
         when(societyService.updateSociety(eq(10L), any(UpdateSocietyRequest.class)))
@@ -257,5 +261,59 @@ class SocietyControllerWebMvcTest {
                 .andExpect(jsonPath("$.societyName").value("Updated Society"));
 
         verify(societyService).updateSociety(eq(10L), any(UpdateSocietyRequest.class));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    void updateSocietyLocation_shouldReturn403ForRegularUser() throws Exception {
+
+        mockMvc.perform(put("/api/v1/societies/10/location")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "latitude": 18.5913,
+                                    "longitude": 73.7389
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(societyService);
+    }
+
+    @Test
+    @WithMockUser(roles = "MODERATOR")
+    void updateSocietyLocation_shouldReturn200ForModerator() throws Exception {
+
+        SocietyDto updated = new SocietyDto(
+                10L,
+                "Updated Society",
+                VerificationStatus.PENDING,
+                BigDecimal.valueOf(10),
+                "HINJEWADI",
+                "Hinjawadi",
+                "PMRDA",
+                "IN-MH-PMR",
+                Instant.now(),
+                Instant.now(),
+                18.5913,
+                73.7389
+        );
+
+        when(societyService.updateSocietyLocation(10L, 18.5913, 73.7389))
+                .thenReturn(updated);
+
+        mockMvc.perform(put("/api/v1/societies/10/location")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "latitude": 18.5913,
+                                    "longitude": 73.7389
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latitude").value(18.5913))
+                .andExpect(jsonPath("$.longitude").value(73.7389));
+
+        verify(societyService).updateSocietyLocation(10L, 18.5913, 73.7389);
     }
 }

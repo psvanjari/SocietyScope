@@ -3,6 +3,7 @@ package com.societyscope.property.controller;
 
 import com.societyscope.infrastructure.security.AuthenticatedUser;
 import com.societyscope.infrastructure.web.PageResponse;
+import com.societyscope.moderation.dto.UpdateCoordinatesRequest;
 import com.societyscope.property.dto.AmenityDto;
 import com.societyscope.property.dto.CreatePropertyRequest;
 import com.societyscope.property.dto.PropertyDetailDto;
@@ -119,6 +120,28 @@ public class PropertyController {
 
         return ResponseEntity.ok(
                 propertyService.getPropertyById(id, currentUser)
+        );
+    }
+
+    // PUT /api/v1/properties/{id}/location
+    @PutMapping("/properties/{id}/location")
+    public ResponseEntity<PropertyDetailDto> updatePropertyLocation(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateCoordinatesRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication is required");
+        }
+
+        return ResponseEntity.ok(
+                propertyService.updatePropertyLocation(
+                        id,
+                        request.latitude(),
+                        request.longitude(),
+                        currentUser
+                )
         );
     }
 }

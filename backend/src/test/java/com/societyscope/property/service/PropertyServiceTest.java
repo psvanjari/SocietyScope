@@ -4,6 +4,7 @@ package com.societyscope.property.service;
 import com.societyscope.dataimport.entity.DataSource;
 import com.societyscope.dataimport.service.DataSourceService;
 import com.societyscope.geospatial.entity.Locality;
+import com.societyscope.geospatial.service.CoordinateValidator;
 import com.societyscope.geospatial.service.GeographyService;
 import com.societyscope.property.dto.CreatePropertyRequest;
 import com.societyscope.property.entity.Amenity;
@@ -25,13 +26,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -63,6 +67,9 @@ class PropertyServiceTest {
 
     @Mock
     private UserLookupService userLookupService;
+
+    @Spy
+    private CoordinateValidator coordinateValidator = new CoordinateValidator();
 
     @InjectMocks
     private PropertyService propertyService;
@@ -474,6 +481,111 @@ class PropertyServiceTest {
                 "hash",
                 role,
                 AccountStatus.ACTIVE
+        );
+    }
+
+    // ----------------------------------------------------
+    // 11. Moderation & coordinate guards
+    // ----------------------------------------------------
+
+    @Test
+    void approvePropertyForModeration_submitterCannotApproveOwnProperty() {
+        Property property = createMockProperty(206L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(206L)).thenReturn(Optional.of(property));
+
+        User selfReviewer = mock(User.class);
+        when(selfReviewer.getId()).thenReturn(submitterUserId);
+
+        assertThrows(
+                BusinessValidationException.class,
+                () -> propertyService.approvePropertyForModeration(206L, selfReviewer, 18.5913, 73.7389)
+        );
+
+        verify(propertyRepository, never()).save(any());
+        verify(propertyRepository, never()).updateLocation(anyLong(), anyDouble(), anyDouble());
+    }
+
+    @Test
+    void approvePropertyForModeration_missingCoordinates_throwsBusinessValidation() {
+        Property property = createMockProperty(207L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(207L)).thenReturn(Optional.of(property));
+        when(propertyRepository.findCoordinatesById(207L)).thenReturn(Optional.empty());
+
+        User moderator = mock(User.class);
+        when(moderator.getId()).thenReturn(7L);
+
+        assertThrows(
+                BusinessValidationException.class,
+                () -> propertyService.approvePropertyForModeration(207L, moderator, null, null)
+        );
+
+        verify(propertyRepository, never()).save(any());
+    }
+
+    @Test
+    void approvePropertyForModeration_withCoordinates_updatesLocationBeforeApproving() {
+        Property property = new Property(
+                locality,
+                null,
+                dataSource,
+                submitter,
+                "2 BHK Apartment",
+                PropertyType.APARTMENT,
+                RoomConfiguration.BHK,
+                (short) 2,
+                CarpetAreaStatus.KNOWN,
+                BigDecimal.valueOf(650),
+                BigDecimal.valueOf(25000),
+                null,
+                null,
+                null
+        );
+        ReflectionTestUtils.setField(property, "id", 208L);
+
+        User moderator = mock(User.class);
+        when(moderator.getId()).thenReturn(7L);
+
+        when(propertyRepository.findDetailedById(208L)).thenReturn(Optional.of(property));
+        when(propertyRepository.updateLocation(208L, 73.7389, 18.5913)).thenReturn(1);
+        when(propertyRepository.save(any(Property.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PropertyApprovalResult result = propertyService.approvePropertyForModeration(
+                208L, moderator, 18.5913, 73.7389
+        );
+
+        InOrder inOrder = inOrder(propertyRepository);
+        inOrder.verify(propertyRepository).updateLocation(208L, 73.7389, 18.5913);
+        inOrder.verify(propertyRepository).save(property);
+
+        assertEquals(ListingStatus.PENDING_REVIEW, result.oldStatus());
+        assertEquals(ListingStatus.APPROVED, result.property().getListingStatus());
+        assertSame(moderator, result.property().getReviewedByUser());
+        assertNotNull(result.property().getPublishedAt());
+    }
+
+    @Test
+    void updatePropertyLocation_nonOwnerRegularUser_throwsAccessDenied() {
+        Property property = createMockProperty(209L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(209L)).thenReturn(Optional.of(property));
+
+        AuthenticatedUser otherUser = createViewer(999L, UserRole.USER);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> propertyService.updatePropertyLocation(209L, 18.5913, 73.7389, otherUser)
+        );
+
+        verify(propertyRepository, never()).updateLocation(anyLong(), anyDouble(), anyDouble());
+    }
+
+    @Test
+    void requireApprovedPropertyForReporting_pendingProperty_throwsNotFound() {
+        Property property = createMockProperty(210L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(210L)).thenReturn(Optional.of(property));
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> propertyService.requireApprovedPropertyForReporting(210L)
         );
     }
 

@@ -1,6 +1,9 @@
 
 package com.societyscope.property.controller;
 
+import com.societyscope.geospatial.dto.NearbyPlaceDto;
+import com.societyscope.geospatial.service.NearbyPlaceService;
+import com.societyscope.infrastructure.exception.BusinessValidationException;
 import com.societyscope.infrastructure.security.AuthenticatedUser;
 import com.societyscope.infrastructure.web.PageResponse;
 import com.societyscope.moderation.dto.UpdateCoordinatesRequest;
@@ -26,9 +29,14 @@ import java.util.List;
 public class PropertyController {
 
     private final PropertyService propertyService;
+    private final NearbyPlaceService nearbyPlaceService;
 
-    public PropertyController(PropertyService propertyService) {
+    public PropertyController(
+            PropertyService propertyService,
+            NearbyPlaceService nearbyPlaceService
+    ) {
         this.propertyService = propertyService;
+        this.nearbyPlaceService = nearbyPlaceService;
     }
 
     // GET /api/v1/amenities
@@ -120,6 +128,36 @@ public class PropertyController {
 
         return ResponseEntity.ok(
                 propertyService.getPropertyById(id, currentUser)
+        );
+    }
+
+    // GET /api/v1/properties/{id}/nearby-places
+    @GetMapping("/properties/{id}/nearby-places")
+    public ResponseEntity<PageResponse<NearbyPlaceDto>> listNearbyPlacesForProperty(
+            @PathVariable Long id,
+            @RequestParam(required = false) Double radiusKm,
+            @RequestParam(required = false) String category,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        PropertyDetailDto property = propertyService.getPropertyById(id, currentUser);
+
+        if (property.latitude() == null || property.longitude() == null) {
+            throw new BusinessValidationException(
+                    "Coordinates are not set for this property."
+            );
+        }
+
+        return ResponseEntity.ok(
+                nearbyPlaceService.searchNearbyPlaces(
+                        property.latitude(),
+                        property.longitude(),
+                        radiusKm,
+                        category,
+                        page,
+                        size
+                )
         );
     }
 

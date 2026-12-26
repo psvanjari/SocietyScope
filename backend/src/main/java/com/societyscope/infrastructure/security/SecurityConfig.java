@@ -80,6 +80,11 @@ public class SecurityConfig {
                         ).hasAnyRole("MODERATOR", "ADMIN")
 
                         .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/nearby-places"
+                        ).hasAnyRole("MODERATOR", "ADMIN")
+
+                        .requestMatchers(
                                 "/api/v1/moderation/**"
                         ).hasAnyRole("MODERATOR", "ADMIN")
 
@@ -91,7 +96,9 @@ public class SecurityConfig {
                                 "/api/v1/localities/**",
                                 "/api/v1/societies/**",
                                 "/api/v1/amenities",
-                                "/api/v1/properties/**"
+                                "/api/v1/properties/**",
+                                "/api/v1/search/**",
+                                "/api/v1/nearby-places/**"
                         ).permitAll()
 
                         .anyRequest().authenticated()

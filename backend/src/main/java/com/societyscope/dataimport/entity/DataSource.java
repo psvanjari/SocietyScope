@@ -34,6 +34,12 @@ public class DataSource extends BaseAuditableEntity {
     )
     private String sourceType;
 
+    @Column(name = "licence_name", length = 100)
+    private String licenceName;
+
+    @Column(name = "attribution_text", columnDefinition = "TEXT")
+    private String attributionText;
+
     @Column(name = "is_active", nullable = false)
     private boolean isActive;
 
@@ -54,6 +60,14 @@ public class DataSource extends BaseAuditableEntity {
 
     public String getSourceType() {
         return sourceType;
+    }
+
+    public String getLicenceName() {
+        return licenceName;
+    }
+
+    public String getAttributionText() {
+        return attributionText;
     }
 
     public boolean isActive() {

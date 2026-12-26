@@ -16,6 +16,7 @@ public record ModerationAuditLogDto(
         Long propertyId,
         Long listingReportId,
         Long societyId,
+        Long nearbyPlaceId,
         Instant createdAt
 ) {
 }

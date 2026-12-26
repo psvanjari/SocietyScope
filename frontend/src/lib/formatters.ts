@@ -57,10 +57,38 @@ export function formatRoomConfiguration(
   }
 }
 
-export function formatDistanceKm(distanceKm: number | null | undefined): string | null {
+export function formatDistanceKm(
+  distanceKm: number | null | undefined
+): string | null {
   if (distanceKm == null || !Number.isFinite(distanceKm)) {
     return null;
   }
 
   return `${distanceKm.toFixed(2)} km`;
+}
+
+export function formatEnumLabel(value: string | null | undefined): string {
+  if (!value) {
+    return "Not specified";
+  }
+  return value
+    .toLowerCase()
+    .split("_")
+    .map((part) => (part.length > 0 ? part[0].toUpperCase() + part.slice(1) : ""))
+    .join(" ");
+}
+
+export function formatShortDate(iso: string | null | undefined): string {
+  if (!iso) {
+    return "—";
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
 }

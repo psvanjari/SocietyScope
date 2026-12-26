@@ -1,11 +1,24 @@
-import type { ApiErrorBody, FieldErrorDetail } from "@/types/api";
+import type {
+  PriceAnalyticsSummary,
+  TransactionType,
+} from "@/types/analytics";
+import type { ApiErrorBody, FieldErrorDetail, PageResponse } from "@/types/api";
 import type {
   AuthResponse,
   LoginRequest,
   RegisterRequest,
   UserSummary,
 } from "@/types/auth";
+import type { Locality, NearbyPlace } from "@/types/geography";
 import type { HealthResponse } from "@/types/health";
+import type {
+  CreateListingReportRequest,
+  ListingReportSummary,
+  PropertyContact,
+  PropertyDetail,
+  PropertySearchParams,
+  PropertySearchResult,
+} from "@/types/property";
 import { getStoredToken } from "./auth-storage";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -173,5 +186,156 @@ export function fetchCurrentUser(
     method: "GET",
     token,
     signal,
+  });
+}
+
+function buildQueryString(
+  params: Record<string, string | number | boolean | null | undefined>
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      search.set(key, String(value));
+    }
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
+}
+
+export function fetchLocalities(
+  signal?: AbortSignal
+): Promise<PageResponse<Locality>> {
+  return apiRequest<PageResponse<Locality>>("/api/v1/localities?size=50", {
+    method: "GET",
+    token: null,
+    signal,
+  });
+}
+
+export function searchProperties(
+  params: PropertySearchParams,
+  signal?: AbortSignal
+): Promise<PageResponse<PropertySearchResult>> {
+  const qs = buildQueryString({
+    localityCode: params.localityCode,
+    minRentInr: params.minRentInr,
+    maxRentInr: params.maxRentInr,
+    propertyType: params.propertyType,
+    roomConfiguration: params.roomConfiguration,
+    bhk: params.bhk,
+    furnishingStatus: params.furnishingStatus,
+    tenantPreference: params.tenantPreference,
+    latitude: params.latitude,
+    longitude: params.longitude,
+    radiusKm: params.radiusKm,
+    page: params.page ?? 0,
+    size: params.size ?? 12,
+    sortBy: params.sortBy,
+    sortDir: params.sortDir,
+  });
+
+  return apiRequest<PageResponse<PropertySearchResult>>(
+    `/api/v1/search/properties${qs}`,
+    {
+      method: "GET",
+      token: null,
+      signal,
+    }
+  );
+}
+
+export function fetchPropertyDetail(
+  id: number | string,
+  signal?: AbortSignal
+): Promise<PropertyDetail> {
+  return apiRequest<PropertyDetail>(`/api/v1/properties/${id}`, {
+    method: "GET",
+    signal,
+  });
+}
+
+export function fetchPropertyNearbyPlaces(
+  id: number | string,
+  params?: {
+    radiusKm?: number;
+    category?: string;
+    page?: number;
+    size?: number;
+  },
+  signal?: AbortSignal
+): Promise<PageResponse<NearbyPlace>> {
+  const qs = buildQueryString({
+    radiusKm: params?.radiusKm ?? 2,
+    category: params?.category,
+    page: params?.page ?? 0,
+    size: params?.size ?? 20,
+  });
+
+  return apiRequest<PageResponse<NearbyPlace>>(
+    `/api/v1/properties/${id}/nearby-places${qs}`,
+    {
+      method: "GET",
+      signal,
+    }
+  );
+}
+
+export function fetchLocalityPriceSummary(
+  localityCode: string,
+  params?: { transactionType?: TransactionType; bhk?: number },
+  signal?: AbortSignal
+): Promise<PriceAnalyticsSummary> {
+  const qs = buildQueryString({
+    transactionType: params?.transactionType ?? "RENT",
+    bhk: params?.bhk,
+  });
+
+  return apiRequest<PriceAnalyticsSummary>(
+    `/api/v1/analytics/localities/${encodeURIComponent(localityCode)}/summary${qs}`,
+    {
+      method: "GET",
+      token: null,
+      signal,
+    }
+  );
+}
+
+export function fetchSocietyPriceSummary(
+  societyId: number,
+  params?: { transactionType?: TransactionType; bhk?: number },
+  signal?: AbortSignal
+): Promise<PriceAnalyticsSummary> {
+  const qs = buildQueryString({
+    transactionType: params?.transactionType ?? "RENT",
+    bhk: params?.bhk,
+  });
+
+  return apiRequest<PriceAnalyticsSummary>(
+    `/api/v1/analytics/societies/${societyId}/summary${qs}`,
+    {
+      method: "GET",
+      token: null,
+      signal,
+    }
+  );
+}
+
+export function fetchPropertyContact(
+  id: number | string,
+  signal?: AbortSignal
+): Promise<PropertyContact> {
+  return apiRequest<PropertyContact>(`/api/v1/properties/${id}/contact`, {
+    method: "GET",
+    signal,
+  });
+}
+
+export function reportProperty(
+  id: number | string,
+  payload: CreateListingReportRequest
+): Promise<ListingReportSummary> {
+  return apiRequest<ListingReportSummary>(`/api/v1/properties/${id}/reports`, {
+    method: "POST",
+    body: payload,
   });
 }

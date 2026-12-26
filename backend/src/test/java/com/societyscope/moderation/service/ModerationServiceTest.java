@@ -1,5 +1,8 @@
 package com.societyscope.moderation.service;
 
+import com.societyscope.geospatial.dto.NearbyPlaceDto;
+import com.societyscope.geospatial.entity.PlaceVerificationStatus;
+import com.societyscope.geospatial.service.NearbyPlaceService;
 import com.societyscope.infrastructure.exception.ConflictException;
 import com.societyscope.infrastructure.security.AuthenticatedUser;
 import com.societyscope.moderation.dto.CreateListingReportRequest;
@@ -55,6 +58,9 @@ class ModerationServiceTest {
 
     @Mock
     private ListingReportRepository listingReportRepository;
+
+    @Mock
+    private NearbyPlaceService nearbyPlaceService;
 
     @InjectMocks
     private ModerationService moderationService;
@@ -292,6 +298,39 @@ class ModerationServiceTest {
         assertEquals("RESOLVED", savedLog.getNewStatus());
         assertEquals("Action taken", savedLog.getReason());
         assertSame(report, savedLog.getListingReport());
+    }
+
+    @Test
+    void verifyNearbyPlace_moderator_writesAuditLog() {
+        AuthenticatedUser moderator = createAuthenticatedUser(7L, UserRole.MODERATOR);
+        User reviewer = createUser(7L, UserRole.MODERATOR);
+        NearbyPlaceDto verifiedDto = new NearbyPlaceDto(
+                12L, "Jupiter Hospital", "HOSPITAL", PlaceVerificationStatus.VERIFIED,
+                "BANER", "Baner", "OPENSTREETMAP", "OpenStreetMap",
+                "ODbL-1.0", "© OpenStreetMap contributors",
+                18.5605, 73.7875, null, java.time.Instant.now()
+        );
+
+        when(userLookupService.requireActiveUserById(7L)).thenReturn(reviewer);
+        when(nearbyPlaceService.verifyNearbyPlaceForModeration(12L))
+                .thenReturn(new NearbyPlaceService.PlaceVerificationTransitionResult(
+                        verifiedDto, PlaceVerificationStatus.PENDING, PlaceVerificationStatus.VERIFIED
+                ));
+
+        NearbyPlaceDto result = moderationService.verifyNearbyPlace(12L, "Confirmed coordinates", moderator);
+
+        assertEquals(PlaceVerificationStatus.VERIFIED, result.verificationStatus());
+        ArgumentCaptor<ModerationAuditLog> logCaptor = ArgumentCaptor.forClass(ModerationAuditLog.class);
+        verify(auditLogRepository).save(logCaptor.capture());
+
+        ModerationAuditLog savedLog = logCaptor.getValue();
+        assertEquals(ModerationAction.VERIFY_NEARBY_PLACE, savedLog.getAction());
+        assertEquals(12L, savedLog.getNearbyPlaceId());
+        assertEquals("PENDING", savedLog.getOldStatus());
+        assertEquals("VERIFIED", savedLog.getNewStatus());
+        assertNull(savedLog.getProperty());
+        assertNull(savedLog.getSociety());
+        assertNull(savedLog.getListingReport());
     }
 
     private AuthenticatedUser createAuthenticatedUser(Long id, UserRole role) {

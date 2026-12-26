@@ -1,6 +1,9 @@
 
 package com.societyscope.moderation.controller;
 
+import com.societyscope.geospatial.dto.NearbyPlaceDto;
+import com.societyscope.geospatial.entity.PlaceVerificationStatus;
+import com.societyscope.geospatial.service.NearbyPlaceService;
 import com.societyscope.infrastructure.security.AuthenticatedUser;
 import com.societyscope.infrastructure.web.PageResponse;
 import com.societyscope.moderation.dto.ApprovePropertyRequest;
@@ -36,15 +39,18 @@ public class ModerationController {
     private final ModerationService moderationService;
     private final PropertyService propertyService;
     private final SocietyService societyService;
+    private final NearbyPlaceService nearbyPlaceService;
 
     public ModerationController(
             ModerationService moderationService,
             PropertyService propertyService,
-            SocietyService societyService
+            SocietyService societyService,
+            NearbyPlaceService nearbyPlaceService
     ) {
         this.moderationService = moderationService;
         this.propertyService = propertyService;
         this.societyService = societyService;
+        this.nearbyPlaceService = nearbyPlaceService;
     }
 
     // ---------------------------------------------------------
@@ -169,6 +175,47 @@ public class ModerationController {
 
         return ResponseEntity.ok(
                 societyService.getSocietyById(id)
+        );
+    }
+
+    // ---------------------------------------------------------
+    // Nearby place moderation
+    // ---------------------------------------------------------
+
+    @GetMapping("/moderation/nearby-places")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+    public ResponseEntity<PageResponse<NearbyPlaceDto>> listNearbyPlacesForModeration(
+            @RequestParam(defaultValue = "PENDING") PlaceVerificationStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(
+                nearbyPlaceService.listByStatus(status, page, size)
+        );
+    }
+
+    @PostMapping("/moderation/nearby-places/{id}/verify")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+    public ResponseEntity<NearbyPlaceDto> verifyNearbyPlace(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) OptionalReasonRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        String reason = request == null ? null : request.reason();
+        return ResponseEntity.ok(
+                moderationService.verifyNearbyPlace(id, reason, currentUser)
+        );
+    }
+
+    @PostMapping("/moderation/nearby-places/{id}/reject")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+    public ResponseEntity<NearbyPlaceDto> rejectNearbyPlace(
+            @PathVariable Long id,
+            @Valid @RequestBody ModerationDecisionRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        return ResponseEntity.ok(
+                moderationService.rejectNearbyPlace(id, request.reason(), currentUser)
         );
     }
 
@@ -322,6 +369,24 @@ public class ModerationController {
         return ResponseEntity.ok(
                 PageResponse.from(
                         moderationService.getReportAuditHistory(
+                                id, page, size, currentUser
+                        )
+                )
+        );
+    }
+
+    @GetMapping("/moderation/nearby-places/{id}/audit")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+    public ResponseEntity<PageResponse<ModerationAuditLogDto>>
+    getNearbyPlaceAuditHistory(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        return ResponseEntity.ok(
+                PageResponse.from(
+                        moderationService.getNearbyPlaceAuditHistory(
                                 id, page, size, currentUser
                         )
                 )

@@ -1,6 +1,8 @@
 
 package com.societyscope.property.controller;
 
+import com.societyscope.geospatial.dto.NearbyPlaceDto;
+import com.societyscope.geospatial.service.NearbyPlaceService;
 import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
 import com.societyscope.infrastructure.security.AuthenticatedUser;
 import com.societyscope.infrastructure.security.JwtService;
@@ -53,6 +55,9 @@ class PropertyControllerWebMvcTest {
 
     @MockitoBean
     private PropertyService propertyService;
+
+    @MockitoBean
+    private NearbyPlaceService nearbyPlaceService;
 
     @MockitoBean
     private JwtService jwtService;
@@ -358,5 +363,50 @@ class PropertyControllerWebMvcTest {
                 .andExpect(jsonPath("$.longitude").value(73.7389));
 
         verify(propertyService).updatePropertyLocation(55L, 18.5913, 73.7389, owner);
+    }
+
+    // ----------------------------------------------------
+    // 8. Property nearby places
+    // ----------------------------------------------------
+
+    @Test
+    void listNearbyPlacesForProperty_returns200WhenCoordinatesPresent() throws Exception {
+        PropertyDetailDto detail = new PropertyDetailDto(
+                55L,
+                "Approved Flat",
+                PropertyType.APARTMENT,
+                RoomConfiguration.BHK,
+                (short) 2,
+                BigDecimal.valueOf(22000),
+                CarpetAreaStatus.KNOWN,
+                BigDecimal.valueOf(700),
+                null,
+                ListingStatus.APPROVED,
+                "BANER",
+                "Baner",
+                null,
+                null,
+                Instant.now(),
+                null,
+                null,
+                "USER_SUBMISSION",
+                false,
+                List.of(),
+                Instant.now(),
+                18.5590,
+                73.7868
+        );
+
+        when(propertyService.getPropertyById(55L, null)).thenReturn(detail);
+        when(nearbyPlaceService.searchNearbyPlaces(18.5590, 73.7868, 3.0, null, 0, 20))
+                .thenReturn(new PageResponse<NearbyPlaceDto>(List.of(), 0, 20, 0, 0, true, true));
+
+        mockMvc.perform(get("/api/v1/properties/55/nearby-places")
+                        .param("radiusKm", "3.0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
+
+        verify(propertyService).getPropertyById(55L, null);
+        verify(nearbyPlaceService).searchNearbyPlaces(18.5590, 73.7868, 3.0, null, 0, 20);
     }
 }

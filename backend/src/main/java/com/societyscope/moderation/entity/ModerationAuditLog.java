@@ -58,6 +58,7 @@ public class ModerationAuditLog extends BaseCreatedEntity {
             Property property,
             ListingReport listingReport,
             Society society,
+            Long nearbyPlaceId,
             ModerationAction action,
             String reason,
             String oldStatus,
@@ -67,6 +68,7 @@ public class ModerationAuditLog extends BaseCreatedEntity {
         this.property = property;
         this.listingReport = listingReport;
         this.society = society;
+        this.nearbyPlaceId = nearbyPlaceId;
         this.action = Objects.requireNonNull(action);
         this.reason = reason;
         this.oldStatus = oldStatus;
@@ -84,6 +86,7 @@ public class ModerationAuditLog extends BaseCreatedEntity {
         return new ModerationAuditLog(
                 actor,
                 Objects.requireNonNull(property),
+                null,
                 null,
                 null,
                 action,
@@ -106,6 +109,7 @@ public class ModerationAuditLog extends BaseCreatedEntity {
                 null,
                 Objects.requireNonNull(report),
                 null,
+                null,
                 action,
                 reason,
                 oldStatus,
@@ -126,6 +130,28 @@ public class ModerationAuditLog extends BaseCreatedEntity {
                 null,
                 null,
                 Objects.requireNonNull(society),
+                null,
+                action,
+                reason,
+                oldStatus,
+                newStatus
+        );
+    }
+
+    public static ModerationAuditLog forNearbyPlace(
+            User actor,
+            Long nearbyPlaceId,
+            ModerationAction action,
+            String reason,
+            String oldStatus,
+            String newStatus
+    ) {
+        return new ModerationAuditLog(
+                actor,
+                null,
+                null,
+                null,
+                Objects.requireNonNull(nearbyPlaceId),
                 action,
                 reason,
                 oldStatus,

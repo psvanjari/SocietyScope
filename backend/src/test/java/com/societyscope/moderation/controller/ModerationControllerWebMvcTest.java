@@ -1,6 +1,9 @@
 
 package com.societyscope.moderation.controller;
 
+import com.societyscope.geospatial.dto.NearbyPlaceDto;
+import com.societyscope.geospatial.entity.PlaceVerificationStatus;
+import com.societyscope.geospatial.service.NearbyPlaceService;
 import com.societyscope.infrastructure.exception.GlobalExceptionHandler;
 import com.societyscope.infrastructure.security.AuthenticatedUser;
 import com.societyscope.infrastructure.security.JwtService;
@@ -60,6 +63,9 @@ class ModerationControllerWebMvcTest {
 
     @MockitoBean
     private SocietyService societyService;
+
+    @MockitoBean
+    private NearbyPlaceService nearbyPlaceService;
 
     @MockitoBean
     private JwtService jwtService;
@@ -257,5 +263,39 @@ class ModerationControllerWebMvcTest {
 
         verify(moderationService).verifySociety(10L, null, moderator);
         verify(societyService).getSocietyById(10L);
+    }
+
+    // 8. Nearby place verification
+
+    @Test
+    void verifyNearbyPlace_shouldReturn200ForModerator() throws Exception {
+        AuthenticatedUser moderator = testUser(7L, UserRole.MODERATOR);
+
+        NearbyPlaceDto verified = new NearbyPlaceDto(
+                12L,
+                "Jupiter Hospital",
+                "HOSPITAL",
+                PlaceVerificationStatus.VERIFIED,
+                "BANER",
+                "Baner",
+                "OPENSTREETMAP",
+                "OpenStreetMap",
+                "ODbL-1.0",
+                "© OpenStreetMap contributors",
+                18.5605,
+                73.7875,
+                null,
+                Instant.now()
+        );
+
+        when(moderationService.verifyNearbyPlace(12L, null, moderator)).thenReturn(verified);
+
+        mockMvc.perform(post("/api/v1/moderation/nearby-places/12/verify")
+                        .with(user(moderator)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"))
+                .andExpect(jsonPath("$.attributionText").value("© OpenStreetMap contributors"));
+
+        verify(moderationService).verifyNearbyPlace(12L, null, moderator);
     }
 }

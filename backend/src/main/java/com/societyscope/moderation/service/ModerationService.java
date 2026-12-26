@@ -1,6 +1,8 @@
 
 package com.societyscope.moderation.service;
 
+import com.societyscope.geospatial.dto.NearbyPlaceDto;
+import com.societyscope.geospatial.service.NearbyPlaceService;
 import com.societyscope.infrastructure.exception.BusinessValidationException;
 import com.societyscope.infrastructure.exception.ConflictException;
 import com.societyscope.infrastructure.exception.ResourceNotFoundException;
@@ -42,19 +44,22 @@ public class ModerationService {
     private final ModerationAuditLogRepository auditLogRepository;
     private final UserLookupService userLookupService;
     private final ListingReportRepository listingReportRepository;
+    private final NearbyPlaceService nearbyPlaceService;
 
     public ModerationService(
             PropertyService propertyService,
             SocietyService societyService,
             ModerationAuditLogRepository auditLogRepository,
             UserLookupService userLookupService,
-            ListingReportRepository listingReportRepository
+            ListingReportRepository listingReportRepository,
+            NearbyPlaceService nearbyPlaceService
     ) {
         this.propertyService = propertyService;
         this.societyService = societyService;
         this.auditLogRepository = auditLogRepository;
         this.userLookupService = userLookupService;
         this.listingReportRepository = listingReportRepository;
+        this.nearbyPlaceService = nearbyPlaceService;
     }
 
     // ---------------------------------------------------------
@@ -192,6 +197,56 @@ public class ModerationService {
         );
 
         return society;
+    }
+
+    // ---------------------------------------------------------
+    // Nearby place moderation
+    // ---------------------------------------------------------
+
+    @Transactional
+    public NearbyPlaceDto verifyNearbyPlace(
+            Long placeId,
+            String reason,
+            AuthenticatedUser authenticatedUser
+    ) {
+        User reviewer = requireModerator(authenticatedUser);
+        var result = nearbyPlaceService.verifyNearbyPlaceForModeration(placeId);
+
+        auditLogRepository.save(
+                ModerationAuditLog.forNearbyPlace(
+                        reviewer,
+                        result.place().id(),
+                        ModerationAction.VERIFY_NEARBY_PLACE,
+                        reason,
+                        result.oldStatus().name(),
+                        result.newStatus().name()
+                )
+        );
+
+        return result.place();
+    }
+
+    @Transactional
+    public NearbyPlaceDto rejectNearbyPlace(
+            Long placeId,
+            String reason,
+            AuthenticatedUser authenticatedUser
+    ) {
+        User reviewer = requireModerator(authenticatedUser);
+        var result = nearbyPlaceService.rejectNearbyPlaceForModeration(placeId);
+
+        auditLogRepository.save(
+                ModerationAuditLog.forNearbyPlace(
+                        reviewer,
+                        result.place().id(),
+                        ModerationAction.REJECT_NEARBY_PLACE,
+                        reason,
+                        result.oldStatus().name(),
+                        result.newStatus().name()
+                )
+        );
+
+        return result.place();
     }
 
     // ---------------------------------------------------------
@@ -445,6 +500,21 @@ public class ModerationService {
                 .map(this::toAuditLogDto);
     }
 
+    public Page<ModerationAuditLogDto> getNearbyPlaceAuditHistory(
+            Long placeId,
+            int page,
+            int size,
+            AuthenticatedUser authenticatedUser
+    ) {
+        requireModerator(authenticatedUser);
+
+        return auditLogRepository
+                .findByNearbyPlaceIdOrderByCreatedAtDesc(
+                        placeId, buildPageable(page, size)
+                )
+                .map(this::toAuditLogDto);
+    }
+
     private ListingReportDto toListingReportDto(ListingReport report) {
         return new ListingReportDto(
                 report.getId(),
@@ -477,6 +547,7 @@ public class ModerationService {
                         ? log.getListingReport().getId()
                         : null,
                 log.getSociety() != null ? log.getSociety().getId() : null,
+                log.getNearbyPlaceId(),
                 log.getCreatedAt()
         );
     }

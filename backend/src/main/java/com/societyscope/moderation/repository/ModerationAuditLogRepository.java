@@ -27,4 +27,10 @@ public interface ModerationAuditLogRepository
             Long listingReportId,
             Pageable pageable
     );
+
+    @EntityGraph(attributePaths = {"actorUser"})
+    Page<ModerationAuditLog> findByNearbyPlaceIdOrderByCreatedAtDesc(
+            Long nearbyPlaceId,
+            Pageable pageable
+    );
 }

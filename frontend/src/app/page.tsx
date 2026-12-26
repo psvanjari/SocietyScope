@@ -1,51 +1,41 @@
-
 import BackendHealthCard from "@/components/BackendHealthCard";
+import AuthStatusCard from "@/components/auth/AuthStatusCard";
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-slate-950 px-6 py-16 text-slate-100">
-      <div className="mx-auto max-w-5xl">
-
-        {/* Project Header */}
-        <header className="mb-12">
-          <p className="text-sm font-medium uppercase tracking-[0.2em] text-indigo-400">
-            Geospatial Rental Discovery
+    <main className="px-6 py-12 text-slate-100">
+      <div className="mx-auto max-w-6xl space-y-10">
+        <header className="space-y-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
+            Geospatial Rental Discovery · Phase 8
           </p>
 
-          <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
+          <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
             SocietyScope
           </h1>
 
-          <p className="mt-4 max-w-2xl text-slate-400">
-            Building a smarter housing and rental discovery
-            platform for the Pune Metropolitan Region.
+          <p className="max-w-2xl text-slate-400">
+            Geospatial housing and rental intelligence for the Pune Metropolitan
+            Region — built on verified listings, PostGIS spatial search, and
+            transparent pricing analytics.
           </p>
 
-          <p className="mt-3 text-sm text-slate-500">
-            Initial localities: Baner · Wakad · Hinjawadi · Kharadi
-          </p>
+          <div className="flex flex-wrap gap-2 pt-1 text-xs text-slate-300">
+            {["Baner", "Wakad", "Hinjawadi", "Kharadi"].map((locality) => (
+              <span
+                key={locality}
+                className="rounded-full border border-slate-800 bg-slate-900 px-3 py-1"
+              >
+                {locality}
+              </span>
+            ))}
+          </div>
         </header>
 
-        {/* Backend Integration Section */}
-        <section>
-          <div className="mb-5">
-            <h2 className="text-lg font-semibold">
-              Foundation Status
-            </h2>
-
-            <p className="mt-1 text-sm text-slate-400">
-              Phase 1 — Backend and frontend integration
-            </p>
-          </div>
-
+        <section className="grid gap-6 lg:grid-cols-2">
+          <AuthStatusCard />
           <BackendHealthCard />
         </section>
-
-        {/* Project Footer */}
-        <footer className="mt-16 border-t border-slate-800 pt-6 text-sm text-slate-500">
-          SocietyScope · Phase 1 diagnostic check
-        </footer>
-
       </div>
     </main>
   );

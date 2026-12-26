@@ -9,8 +9,10 @@ import com.societyscope.infrastructure.web.PageResponse;
 import com.societyscope.moderation.dto.UpdateCoordinatesRequest;
 import com.societyscope.property.dto.AmenityDto;
 import com.societyscope.property.dto.CreatePropertyRequest;
+import com.societyscope.property.dto.PropertyContactDto;
 import com.societyscope.property.dto.PropertyDetailDto;
 import com.societyscope.property.dto.PropertySummaryDto;
+import com.societyscope.property.dto.UpsertPropertyContactRequest;
 import com.societyscope.property.service.PropertyService;
 
 import jakarta.validation.Valid;
@@ -180,6 +182,39 @@ public class PropertyController {
                         request.longitude(),
                         currentUser
                 )
+        );
+    }
+
+    // PUT /api/v1/properties/{id}/contact
+    @PutMapping("/properties/{id}/contact")
+    public ResponseEntity<PropertyContactDto> upsertPropertyContact(
+            @PathVariable Long id,
+            @Valid @RequestBody UpsertPropertyContactRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication is required");
+        }
+
+        return ResponseEntity.ok(
+                propertyService.upsertPropertyContact(id, request, currentUser)
+        );
+    }
+
+    // GET /api/v1/properties/{id}/contact
+    @GetMapping("/properties/{id}/contact")
+    public ResponseEntity<PropertyContactDto> getPropertyContact(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication is required");
+        }
+
+        return ResponseEntity.ok(
+                propertyService.getPropertyContact(id, currentUser)
         );
     }
 }

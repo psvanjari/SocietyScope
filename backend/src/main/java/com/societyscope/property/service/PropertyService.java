@@ -7,6 +7,7 @@ import com.societyscope.geospatial.service.GeographyService;
 import com.societyscope.property.dto.*;
 import com.societyscope.property.entity.*;
 import com.societyscope.property.repository.AmenityRepository;
+import com.societyscope.property.repository.PropertyContactRepository;
 import com.societyscope.property.repository.PropertyRepository;
 import com.societyscope.society.service.SocietyService;
 import com.societyscope.infrastructure.web.PageResponse;
@@ -48,6 +49,7 @@ public class PropertyService {
     );
 
     private final PropertyRepository propertyRepository;
+    private final PropertyContactRepository propertyContactRepository;
     private final AmenityRepository amenityRepository;
     private final GeographyService geographyService;
     private final SocietyService societyService;
@@ -57,6 +59,7 @@ public class PropertyService {
 
     public PropertyService(
             PropertyRepository propertyRepository,
+            PropertyContactRepository propertyContactRepository,
             AmenityRepository amenityRepository,
             GeographyService geographyService,
             SocietyService societyService,
@@ -65,6 +68,7 @@ public class PropertyService {
             CoordinateValidator coordinateValidator
     ) {
         this.propertyRepository = propertyRepository;
+        this.propertyContactRepository = propertyContactRepository;
         this.amenityRepository = amenityRepository;
         this.geographyService = geographyService;
         this.societyService = societyService;
@@ -681,5 +685,83 @@ public class PropertyService {
         Property savedProperty = propertyRepository.save(property);
 
         return new PropertyApprovalResult(savedProperty, oldStatus);
+    }
+
+    // Create or update private contact details (owner or moderator/admin only).
+    @Transactional
+    public PropertyContactDto upsertPropertyContact(
+            Long propertyId,
+            UpsertPropertyContactRequest request,
+            AuthenticatedUser currentUser
+    ) {
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication is required.");
+        }
+
+        Property property = requirePropertyForModeration(propertyId);
+        boolean isModeratorOrAdmin =
+                currentUser.role() == UserRole.MODERATOR
+                        || currentUser.role() == UserRole.ADMIN;
+        boolean isOwner = property.getSubmittedByUser() != null
+                && Objects.equals(property.getSubmittedByUser().getId(), currentUser.userId());
+
+        if (!isModeratorOrAdmin && !isOwner) {
+            throw new AccessDeniedException(
+                    "You are not allowed to update contact details for this property."
+            );
+        }
+
+        PropertyContact contact = propertyContactRepository.findByPropertyId(propertyId)
+                .map(existing -> {
+                    existing.updateDetails(
+                            request.contactName(),
+                            request.phoneNumber(),
+                            request.email(),
+                            request.preferredContactMethod()
+                    );
+                    return existing;
+                })
+                .orElseGet(() -> new PropertyContact(
+                        property,
+                        request.contactName(),
+                        request.phoneNumber(),
+                        request.email(),
+                        request.preferredContactMethod()
+                ));
+
+        PropertyContact saved = propertyContactRepository.saveAndFlush(contact);
+        return toContactDto(saved);
+    }
+
+    // Read private contact details for an authenticated viewer who can see the property.
+    public PropertyContactDto getPropertyContact(
+            Long propertyId,
+            AuthenticatedUser currentUser
+    ) {
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication is required.");
+        }
+
+        // Enforce property visibility first so hidden drafts/samples return 404.
+        getPropertyById(propertyId, currentUser);
+
+        PropertyContact contact = propertyContactRepository.findByPropertyId(propertyId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Property contact not found for property id: " + propertyId
+                ));
+
+        return toContactDto(contact);
+    }
+
+    private PropertyContactDto toContactDto(PropertyContact contact) {
+        return new PropertyContactDto(
+                contact.getProperty().getId(),
+                contact.getContactName(),
+                contact.getPhoneNumber(),
+                contact.getEmail(),
+                contact.getPreferredContactMethod(),
+                contact.getCreatedAt(),
+                contact.getUpdatedAt()
+        );
     }
 }

@@ -7,10 +7,13 @@ import com.societyscope.geospatial.entity.Locality;
 import com.societyscope.geospatial.service.CoordinateValidator;
 import com.societyscope.geospatial.service.GeographyService;
 import com.societyscope.property.dto.CreatePropertyRequest;
+import com.societyscope.property.dto.PropertyContactDto;
+import com.societyscope.property.dto.UpsertPropertyContactRequest;
 import com.societyscope.property.entity.Amenity;
 import com.societyscope.property.entity.Property;
 import com.societyscope.property.entity.*;
 import com.societyscope.property.repository.AmenityRepository;
+import com.societyscope.property.repository.PropertyContactRepository;
 import com.societyscope.property.repository.PropertyRepository;
 import com.societyscope.society.entity.Society;
 import com.societyscope.society.service.SocietyService;
@@ -52,6 +55,9 @@ class PropertyServiceTest {
 
     @Mock
     private PropertyRepository propertyRepository;
+
+    @Mock
+    private PropertyContactRepository propertyContactRepository;
 
     @Mock
     private AmenityRepository amenityRepository;
@@ -636,5 +642,105 @@ class PropertyServiceTest {
                 "Test property",
                 amenityCodes
         );
+    }
+
+    // ----------------------------------------------------
+    // 12. Property private contact controls
+    // ----------------------------------------------------
+
+    @Test
+    void upsertPropertyContact_owner_savesAndNormalizesContact() {
+        Property property = createMockProperty(301L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(301L)).thenReturn(Optional.of(property));
+        when(propertyContactRepository.findByPropertyId(301L)).thenReturn(Optional.empty());
+        when(propertyContactRepository.saveAndFlush(any(PropertyContact.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AuthenticatedUser owner = createViewer(submitterUserId, UserRole.USER);
+        PropertyContactDto dto = propertyService.upsertPropertyContact(
+                301L,
+                new UpsertPropertyContactRequest(
+                        "  Aarav Kulkarni ",
+                        "+91-9876543210",
+                        "Aarav@Example.COM",
+                        PreferredContactMethod.EITHER
+                ),
+                owner
+        );
+
+        assertEquals(301L, dto.propertyId());
+        assertEquals("Aarav Kulkarni", dto.contactName());
+        assertEquals("aarav@example.com", dto.email());
+        assertEquals(PreferredContactMethod.EITHER, dto.preferredContactMethod());
+    }
+
+    @Test
+    void upsertPropertyContact_nonOwnerUser_throwsAccessDenied() {
+        Property property = createMockProperty(302L, ListingStatus.APPROVED, false, submitterUserId);
+        when(propertyRepository.findDetailedById(302L)).thenReturn(Optional.of(property));
+
+        AuthenticatedUser otherUser = createViewer(999L, UserRole.USER);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> propertyService.upsertPropertyContact(
+                        302L,
+                        new UpsertPropertyContactRequest("Other", "+91-9000000000", null, PreferredContactMethod.PHONE),
+                        otherUser
+                )
+        );
+
+        verify(propertyContactRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void upsertPropertyContact_phonePreferredWithoutPhone_throwsBusinessValidation() {
+        Property property = createMockProperty(303L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(303L)).thenReturn(Optional.of(property));
+        when(propertyContactRepository.findByPropertyId(303L)).thenReturn(Optional.empty());
+
+        AuthenticatedUser owner = createViewer(submitterUserId, UserRole.USER);
+
+        assertThrows(
+                BusinessValidationException.class,
+                () -> propertyService.upsertPropertyContact(
+                        303L,
+                        new UpsertPropertyContactRequest("Owner", "   ", "a@b.com", PreferredContactMethod.PHONE),
+                        owner
+                )
+        );
+    }
+
+    @Test
+    void getPropertyContact_hiddenPendingPropertyForNonOwner_throwsNotFound() {
+        Property property = createMockProperty(304L, ListingStatus.PENDING_REVIEW, false, submitterUserId);
+        when(propertyRepository.findDetailedById(304L)).thenReturn(Optional.of(property));
+
+        AuthenticatedUser otherUser = createViewer(999L, UserRole.USER);
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> propertyService.getPropertyContact(304L, otherUser)
+        );
+
+        verifyNoInteractions(propertyContactRepository);
+    }
+
+    @Test
+    void getPropertyContact_approvedProperty_returnsContactToAuthenticatedUser() {
+        Property property = createMockProperty(305L, ListingStatus.APPROVED, false, submitterUserId);
+        when(propertyRepository.findDetailedById(305L)).thenReturn(Optional.of(property));
+
+        PropertyContact contact = new PropertyContact(
+                property, "Owner Name", "+91-9876543210", null, PreferredContactMethod.PHONE
+        );
+        when(propertyContactRepository.findByPropertyId(305L)).thenReturn(Optional.of(contact));
+
+        AuthenticatedUser viewer = createViewer(999L, UserRole.USER);
+        PropertyContactDto dto = propertyService.getPropertyContact(305L, viewer);
+
+        assertEquals(305L, dto.propertyId());
+        assertEquals("Owner Name", dto.contactName());
+        assertEquals("+91-9876543210", dto.phoneNumber());
     }
 }

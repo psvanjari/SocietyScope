@@ -25,9 +25,9 @@ export type ListingStatus =
   | "ARCHIVED";
 
 export type AmenityVerificationStatus =
-  | "UNKNOWN"
-  | "PRESENT"
-  | "ABSENT"
+  | "PENDING"
+  | "VERIFIED"
+  | "REJECTED"
   | "UNVERIFIED";
 
 export type PreferredContactMethod = "PHONE" | "EMAIL" | "EITHER";

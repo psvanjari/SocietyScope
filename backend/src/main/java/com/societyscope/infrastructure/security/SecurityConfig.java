@@ -91,7 +91,8 @@ public class SecurityConfig {
                                 "/api/v1/localities/**",
                                 "/api/v1/societies/**",
                                 "/api/v1/amenities",
-                                "/api/v1/properties/**"
+                                "/api/v1/properties/**",
+                                "/api/v1/search/**"
                         ).permitAll()
 
                         .anyRequest().authenticated()

@@ -2,252 +2,142 @@
 
 **Geospatial Rental Discovery and Housing Society Intelligence Platform**
 
-SocietyScope is a geospatial platform designed to help people explore housing societies, discover rental properties, understand nearby infrastructure, and analyze residential areas across the Pune Metropolitan Region. It combines interactive mapping, location-based discovery, structured property information, and rental analytics to make housing decisions more transparent and data-driven.
+SocietyScope is a full-stack geospatial rental discovery platform for the Pune Metropolitan Region (PMR), Maharashtra, India. It combines PostgreSQL + PostGIS spatial indexing, modular Spring Boot REST APIs, four-eyes moderation with append-only audit logs, transparent rent/sale price analytics (`PERCENTILE_CONT(0.5)` median and ₹/sq. ft.), and a Next.js App Router frontend with interactive Leaflet + OpenStreetMap views.
 
-## Initial Scope
+## Geographical Scope & Conventions
 
-The initial geographical focus is the Pune Metropolitan Region (PMR), Maharashtra, India.
+The initial target region is the **Pune Metropolitan Region (PMR)** across four localities:
 
-### Initial Localities
+- **Baner** (`PMC`)
+- **Wakad** (`PCMC`)
+- **Hinjawadi** (jurisdiction intentionally nullable pending authoritative verification)
+- **Kharadi** (`PMC`)
 
-- Baner
-- Wakad
-- Hinjawadi
-- Kharadi
-
-**Important geographical distinction:** A locality and its administrative jurisdiction are separate concepts. SocietyScope will store `locality`, `administrative_jurisdiction`, and `metropolitan_region` independently rather than assuming that every locality belongs to the same municipal corporation or administrative authority.
-
-### Regional Units and Conventions
+**Jurisdictional Separation:** `locality`, `administrative_jurisdiction`, and `metropolitan_region` are modeled independently using composite foreign keys rather than assuming one municipal authority covers all PMR localities.
 
 | Attribute                   | Standard              |
 | --------------------------- | --------------------- |
 | Currency                    | INR (₹)               |
 | Rental period               | Monthly               |
-| Area                        | Square feet (sq. ft.) |
-| Distance                    | Kilometres (km)       |
-| Coordinate reference system | WGS84 (SRID 4326)     |
-| Geographic coordinate order | Longitude, latitude   |
+| Area                        | Square feet (`sq. ft.`) |
+| Distance                    | Kilometres (`km`)     |
+| Spatial reference system | WGS84 (`SRID 4326`)   |
+| Geographic coordinate order | `(longitude, latitude)` in PostGIS; `[latitude, longitude]` in Leaflet |
 
 ## Core Features
 
-- Interactive housing society exploration.
-- Location-based discovery of nearby infrastructure.
-- Rental property discovery and listing management.
-- Society and property comparison.
-- Geospatial searches and distance calculations.
-- Rental price statistics and historical trends.
-- Data import, validation, and quality management.
-- User accounts, saved properties, and role-based administration.
+- **Geospatial Property Discovery**: Filter approved non-sample rentals by locality, monthly rent band (INR), room configuration (`BHK`, `1 RK`, `STUDIO`, `SHARED_ROOM`, `PG`), furnishing, tenant preference, and PostGIS `ST_DWithin` radius search sorted by distance (`km`).
+- **Interactive OpenStreetMap Views**: Leaflet maps on Discovery (`/`), Property Detail (`/properties/[id]`), and Coordinate Pinning (`/submit`) with click-to-set WGS84 coordinates and dynamic radius circles.
+- **Nearby Infrastructure & Provenance**: Distance queries for nearby verified places (hospitals, bus/metro stops, schools, tech parks) with OpenStreetMap `ODbL-1.0` attribution (`© OpenStreetMap contributors`).
+- **Price Analytics**: PostgreSQL `PERCENTILE_CONT(0.5)` median, average, min/max, and `Avg ₹ / sq. ft.` benchmarks over verified non-sample `RENT` and `SALE` observations.
+- **Protected Owner Contacts & Bookmarks**: Authenticated bookmarking for properties/societies and strict PII isolation (`property_contacts`) returning `401` for anonymous callers and `404` for hidden `PENDING_REVIEW` listings.
+- **Governance, Four-Eyes Moderation & Audit Logs**: Submitted properties start in `PENDING_REVIEW` (submitters cannot self-approve), backed by a trigger-protected append-only `moderation_audit_logs` table and a role-gated `/moderation` console.
 
 ## Technology Stack
 
 ### Backend
-
-- Java 21
-- Spring Boot
-- Spring Web MVC
-- Spring Data JPA
-- Hibernate
-- Spring Security
-- Bean Validation
-- Flyway
+- **Java 21**, **Spring Boot 4.2.0**
+- Spring Web MVC, Spring Data JPA (`hibernate.ddl-auto: validate`), Spring JDBC (`NamedParameterJdbcTemplate`), Spring Security (stateless HS256 JWT + BCrypt), Bean Validation, Actuator
+- **Flyway** (`V1`–`V4` managing 18 domain tables, indexes, and audit guards)
 
 ### Database
-
-- PostgreSQL 16
-- PostGIS 3.4
-- GiST spatial indexes
-- Spring JDBC and native SQL for specialized geospatial queries
+- **PostgreSQL 16** + **PostGIS 3.4** (`postgis/postgis:16-3.4`)
+- Geometry & functional geography `GiST` indexes, partial verified analytics indexes, composite foreign keys, SQL `CHECK` constraints, and append-only audit trigger
 
 ### Frontend
+- **Next.js 16.5.1** (App Router + Turbopack), **React 19.3.1**, **TypeScript 5** (strict mode)
+- **Tailwind CSS 4**, **Leaflet** (`leaflet` + `@types/leaflet` with dynamic SSR-safe client loading)
 
-- Next.js App Router
-- React
-- TypeScript (strict mode)
-- Tailwind CSS
-- MapLibre GL JS
-
-### Infrastructure and Development Tools
-
-- Docker
-- Docker Compose
-- Git
-- GitHub
-- IntelliJ IDEA
+### Infrastructure & CI
+- Docker & Docker Compose (`infra/docker-compose.yml`)
+- GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) running backend Maven tests against PostGIS 16-3.4 and frontend TypeScript, ESLint, and Next.js build checks
 
 ## Architecture
 
-SocietyScope follows a **modular monolith architecture** rather than introducing microservices prematurely.
+SocietyScope is structured as a **Spring Boot modular monolith** ([ADR-001](docs/architecture/ADR-001-modular-monolith-and-postgis.md)). Modules own their domain entities and repositories and interact through service interfaces:
 
-The planned backend modules are:
-
-- `infrastructure`
-- `user`
-- `society`
-- `property`
-- `search`
-- `geospatial`
-- `moderation`
-- `analytics`
-- `dataimport`
-
-Each module owns its domain logic and persistence responsibilities. Cross-module repository access is not permitted; modules communicate through explicitly exposed service interfaces or application-level contracts.
-
-PostgreSQL and PostGIS provide relational and spatial persistence. Spring Data JPA handles ordinary domain persistence, while Spring JDBC and native SQL support specialized spatial and analytical operations. Flyway manages database schema migrations.
-
-The frontend communicates with the backend through versioned REST APIs using JSON and GeoJSON where appropriate.
-
-See [ADR-001: Modular Monolith and PostGIS](docs/architecture/ADR-001-modular-monolith-and-postgis.md) for the accepted architectural decisions.
+| Backend Package | Responsibility |
+|---|---|
+| `infrastructure` | Security config, HS256 JWT service/filter, JSON `401`/`403` handlers, `GlobalExceptionHandler`, `PageResponse`, base auditing entities |
+| `user` | Registration, login, `/api/v1/auth/me`, role & account lifecycle (`USER`, `MODERATOR`, `ADMIN`) |
+| `geospatial` | PMR regions, jurisdictions, localities, coordinate validation, OSM `nearby_places` + PostGIS search |
+| `society` | Housing societies with locality composite FK integrity and PostGIS coordinates |
+| `property` | Property listings, amenities (`1NF` normalized), `KNOWN`/`UNKNOWN` carpet area invariants, private `property_contacts` |
+| `search` | Native SQL + PostGIS `ST_DWithin` / `ST_Distance` discovery queries over approved non-sample properties |
+| `moderation` | Property/society/nearby-place/report workflows, four-eyes rules, trigger-guarded `moderation_audit_logs` |
+| `bookmark` | `saved_properties` and `saved_societies` user shortlists with uniqueness & visibility enforcement |
+| `analytics` | Verified `price_records` ingestion, moderation, and `PERCENTILE_CONT(0.5)` / `₹ per sq. ft.` aggregations |
+| `dataimport` | `data_sources` provenance & licence lookup (`OPENSTREETMAP`, `USER_SUBMISSION`, `ADMIN_ENTRY`) |
 
 ## Monorepo Structure
 
-The project follows a monorepo architecture to keep the backend, frontend, infrastructure, documentation, and data-related guidance organized in one repository.
-
 ```text
 SocietyScope/
-│
-├── backend/
-│   └── Java Spring Boot application
-│
-├── frontend/
-│   └── Next.js application
-│
+├── .github/workflows/ci.yml      # GitHub Actions CI (backend + PostGIS, frontend build)
+├── backend/                      # Spring Boot 4 / Java 21 REST API + Flyway migrations (V1-V4)
+├── frontend/                     # Next.js 16 App Router + Tailwind + Leaflet UI
 ├── infra/
-│   └── Docker and infrastructure configuration
-│
+│   ├── docker-compose.yml        # PostgreSQL 16 + PostGIS 3.4 container
+│   └── scripts/                  # Repeatable PMR demo seed SQL & PowerShell runner
 ├── docs/
-│   ├── architecture/
-│   │   └── ADR-001-modular-monolith-and-postgis.md
-│   └── data-governance/
-│       └── pune-scope-and-licensing.md
-│
-├── data/
-│   └── Local geospatial datasets
-│       (not committed to Git)
-│
-├── .gitignore
+│   ├── architecture/             # ADR-001 modular monolith & PostGIS decisions
+│   ├── data-governance/          # PMR scope, units, and ODbL-1.0 attribution rules
+│   └── database/                 # ER model, logical model, and physical schema plan
 ├── LICENSE
 └── README.md
 ```
 
-### Directory Responsibilities
+## REST API Overview
 
-| Directory   | Responsibility                                                       |
-| ----------- | -------------------------------------------------------------------- |
-| `backend/`  | REST APIs, business logic, security, and geospatial operations       |
-| `frontend/` | User interface, maps, search, and property discovery                 |
-| `infra/`    | Docker Compose and infrastructure configuration                      |
-| `docs/`     | Architecture decisions, database design, and technical documentation |
-| `data/`     | Local geospatial datasets and import-related resources               |
-
-## Data Governance and Licensing
-
-### OpenStreetMap Data
-
-SocietyScope may use OpenStreetMap (OSM) data for geographic information such as roads, buildings, amenities, and points of interest, subject to data availability and licensing.
-
-OpenStreetMap data is distributed under the **Open Database License (ODbL-1.0)**.
-
-Requirements include:
-
-- Provide appropriate OpenStreetMap attribution wherever required.
-- Use the attribution text `© OpenStreetMap contributors` on maps and applicable user interfaces and CSV exports.
-- Respect ODbL obligations when using or distributing OSM-derived databases.
-- Track data sources, retrieval dates, dataset versions, and applicable licences.
-- Avoid unauthorized scraping of property portals or third-party services.
-- Respect service usage policies, rate limits, and data-provider terms.
-
-**Important licensing distinction:** The SocietyScope source code is licensed under Apache License 2.0. OpenStreetMap geographic data remains subject to its own ODbL-1.0 licensing requirements. The source-code licence does not replace or override the data licence.
-
-OSM-derived geographic reference data will be logically separated from independent user-submitted rental listings. This separation supports provenance and licensing review; it does not automatically determine the licensing obligations of a combined database.
-
-### Data Quality Standards
-
-Missing information must never be silently interpreted as a confirmed absence.
-
-- `UNKNOWN`: Information has not been collected or verified.
-- `NONE`: Information has been checked and confirmed to be absent.
-
-Where applicable, records will distinguish verified, imported-unverified, approximate, unknown, and rejected data.
-
-Approximate coordinates must be explicitly identified. Demonstration records must be identifiable through an `is_sample_data` flag or an equivalent mechanism.
-
-### Property Listing Governance
-
-- Owner-submitted listings must undergo an administrative approval process before becoming publicly visible.
-- New submissions must use the `PENDING_REVIEW` moderation state.
-- Listing information should have traceable sources.
-- Users should be able to report inaccurate or suspicious listings.
-- Private owner information must be protected and minimized.
-- Property data must be collected through authorized submissions, licensed providers, or permitted sources.
-- Rental prices and availability must not be invented or presented as verified facts.
-
-See [Pune Scope and Data Governance](docs/data-governance/pune-scope-and-licensing.md) for the detailed data policies.
+| Domain | Endpoints | Access |
+|---|---|---|
+| **Health** | `GET /api/v1/health`, `GET /actuator/health` | Public (`show-details: when_authorized`) |
+| **Auth** | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me` | Public register/login; JWT for `/me` |
+| **Geography & Nearby Places** | `GET /api/v1/regions`, `GET /api/v1/localities/**`, `GET /api/v1/nearby-places/**`, `POST /api/v1/nearby-places` | Public GET; `MODERATOR`/`ADMIN` POST |
+| **Societies** | `GET /api/v1/societies/**`, `POST /api/v1/societies`, `PATCH /api/v1/societies/**`, `PUT /api/v1/societies/*/location` | Public GET; Auth POST; `MODERATOR`/`ADMIN` PATCH/location |
+| **Properties & Contacts** | `GET /api/v1/amenities`, `GET /api/v1/properties/{id}`, `/nearby-places`, `POST /api/v1/properties`, `GET /api/v1/properties/mine`, `PUT /api/v1/properties/{id}/location`, `PUT`/`GET /api/v1/properties/{id}/contact` | Public approved reads; Auth for `/mine`, `/contact`, submit; Owner/Mod edit |
+| **Search** | `GET /api/v1/search/properties` | Public (returns `APPROVED`, `is_sample_data = false` only) |
+| **Bookmarks** | `GET`/`POST`/`DELETE /api/v1/bookmarks/properties/**`, `/societies/**` | Authenticated |
+| **Analytics** | `GET /api/v1/analytics/localities/{code}/summary`, `/societies/{id}/summary`, `POST /api/v1/analytics/price-records` | Public summary GET; `MODERATOR`/`ADMIN` POST |
+| **Moderation** | `GET`/`POST /api/v1/moderation/{properties,societies,nearby-places,price-records,reports}/**`, `POST /api/v1/properties/{id}/reports` | Auth for reporting; `MODERATOR`/`ADMIN` for all `/moderation/**` |
 
 ## Development Status
 
-**Current stage:** Phase 1 – Project Foundation
-
-### Phase 0 – Planning and Architecture
-
-- [x] Project scope and initial geographical boundaries.
-- [x] Technology stack selection.
-- [x] Modular monolith architecture decision.
-- [x] Database and PostGIS technology decision.
-- [x] Data governance and licensing principles.
-
-### Phase 1 – Environment and Project Foundation
-
-- [x] Task 1.1 – Development environment and toolchain verification.
-- [x] Task 1.2 – Docker Compose and PostgreSQL/PostGIS setup.
-- [x] Task 1.3 – Spring Boot backend foundation.
-- [x] Task 1.4 – Next.js frontend foundation.
-- [x] Task 1.5 – Environment configuration.
-- [x] Task 1.6 – Initial backend, database, and frontend integration.
-
-Tasks 1.3–1.6 will be marked complete after their respective implementation and verification checkpoints pass.
+- [x] **Phase 0**: Architecture (`ADR-001`), PMR governance & ODbL-1.0 policy
+- [x] **Phase 1**: Monorepo foundation, Docker PostGIS, Spring Boot health probe, Next.js foundation
+- [x] **Phase 2**: PostgreSQL + PostGIS schema (`V1`–`V4`), GiST indexes, append-only audit triggers, PMR seed data
+- [x] **Phase 3**: Core modular monolith (`geospatial`, `society`, `property`, `dataimport`) + Mockito/WebMvcTest suite
+- [x] **Phase 4**: Stateless HS256 JWT authentication, ownership checks, visibility controls & RBAC
+- [x] **Phase 5**: Moderation queues, listing reports, four-eyes approval, native PostGIS coordinate persistence
+- [x] **Phase 6**: PostGIS property radius search, OSM nearby places attribution & SQL integration tests
+- [x] **Phase 7**: Saved bookmarks, private `property_contacts` PII isolation & `PERCENTILE_CONT(0.5)` price analytics
+- [x] **Phase 8**: Next.js 16 frontend (`/`, `/login`, `/register`, `/properties/[id]`, `/submit`, `/dashboard`, `/bookmarks`, `/moderation`), interactive Leaflet + OpenStreetMap maps, PMR demo seed scripts, and GitHub Actions CI
 
 ## Local Development Setup
 
 ### Prerequisites
-
-Install the following tools:
-
 - Java 21 JDK
 - Docker Desktop with Docker Compose
-- Node.js and npm
+- Node.js 20+ (Node 22 recommended) and `npm`
 - Git
-- Maven Wrapper included in the backend repository
 
-### 1. Database – PostgreSQL and PostGIS
-
-Open PowerShell in the repository root:
+### 1. Database — PostgreSQL & PostGIS
 
 ```powershell
 cd infra
 Copy-Item .env.example .env
 ```
 
-Edit `infra/.env` and configure the database name, username, password, and host port.
-
-If Windows already reserves port `5432`, choose an available port, such as:
-
-```properties
-POSTGRES_PORT=5433
-```
-
-Start the database:
+Edit `infra/.env` (set `POSTGRES_PASSWORD`, and set `POSTGRES_PORT=5433` if port `5432` is already occupied on Windows), then start the database:
 
 ```powershell
 docker compose up -d
 docker compose ps
 ```
 
-Verify that the PostgreSQL service reports `healthy` before proceeding.
+Wait until `societyscope-postgres` shows `healthy`.
 
-### 2. Backend – Spring Boot
-
-Open another PowerShell terminal in the repository root:
+### 2. Backend — Spring Boot
 
 ```powershell
 cd backend
@@ -255,77 +145,76 @@ Copy-Item .env.example .env
 ```
 
 Edit `backend/.env`:
+- Match `DB_PORT`, `DB_NAME`, `DB_USERNAME`, and `DB_PASSWORD` to `infra/.env`.
+- Set `JWT_SECRET` to a **Base64-encoded 256-bit (32+ byte) secret** (HS256 startup validation enforces >= 32 decoded bytes). You can generate one in PowerShell:
 
-- Set `DB_PORT` to match `POSTGRES_PORT` in `infra/.env`.
-- Set `DB_PASSWORD` to match the PostgreSQL password in `infra/.env`.
-- Ensure the database name and username match the database configuration.
+```powershell
+[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
+```
 
-Start the Spring Boot application using the Maven Wrapper:
+Start the API server (Flyway automatically applies `V1`–`V4` on startup):
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-Verify the following endpoints:
+Verify health at [http://localhost:8080/api/v1/health](http://localhost:8080/api/v1/health).
 
-- Custom application health: [http://localhost:8080/api/v1/health](http://localhost:8080/api/v1/health)
-- Spring Boot Actuator health: [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
+### 3. Optional: Seed Realistic PMR Demo Data
 
-The custom health endpoint should report the backend, database, and PostGIS status.
+Once the backend has applied `V1`–`V4`, populate sample Baner/Wakad/Hinjawadi/Kharadi societies, properties, contacts, OSM nearby places, price observations, and an open listing report:
 
-### 3. Frontend – Next.js
+```powershell
+cd infra
+.\scripts\seed-demo-data.ps1
+```
 
-Open a third PowerShell terminal in the repository root:
+### 4. Frontend — Next.js
 
 ```powershell
 cd frontend
 Copy-Item .env.example .env.local
-```
-
-Verify that `frontend/.env.local` contains:
-
-```properties
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
-```
-
-Install dependencies and start the development server:
-
-```powershell
 npm install
 npm run dev
 ```
 
-Open the application:
+Open **`http://localhost:3000`**.
 
-[http://localhost:3000](http://localhost:3000)
+### 5. Promoting a Local User to `MODERATOR` or `ADMIN`
 
-The frontend should load and display the backend health status.
+`POST /api/v1/auth/register` always creates `USER` accounts. To test `/moderation`:
+1. Register an account via **`http://localhost:3000/register`**.
+2. Update the role directly in PostgreSQL from `infra\`:
 
-### Environment and Security Notes
+```powershell
+docker compose exec postgres psql -U societyscope_user -d societyscope -c "UPDATE users SET role = 'MODERATOR' WHERE email_normalized = 'mod@societyscope.dev';"
+```
 
-- Never commit `.env`, `.env.local`, passwords, API keys, or other secrets.
-- Keep `.env.example` files updated with placeholder values only.
-- `POSTGRES_PORT` is the host-side port. PostgreSQL listens on port `5432` inside its container.
-- When the backend runs directly on Windows, it connects through `127.0.0.1` and the configured host port.
-- If the backend is later containerized, it should connect through the PostgreSQL Compose service name and internal port `5432`.
-- Restart the Next.js development server after changing frontend environment variables.
-- Do not use development credentials in production.
+*(Use `'ADMIN'` for administrator access.)*
+3. Sign out and sign back in at `/login` so a fresh JWT containing the new role claim is issued.
 
-## Project Principles
+## Verification & Testing
 
-1. Build with strong Java and Spring fundamentals.
-2. Prefer maintainable architecture over unnecessary complexity.
-3. Use PostgreSQL and PostGIS for structured and geospatial data.
-4. Maintain data provenance, accuracy, and licensing compliance.
-5. Protect user information and secure application endpoints.
-6. Build incrementally with testing and documentation.
-7. Keep architectural decisions explicit and reviewable.
-8. Never represent unverified or sample data as factual information.
+- **Backend (151 unit, WebMvc slice, and PostgreSQL/PostGIS integration tests)** — requires `societyscope-postgres` running:
 
-## License
-git 
-The SocietyScope source code is licensed under the Apache License 2.0.
+```powershell
+cd backend
+.\mvnw.cmd clean test
+```
 
-See the `LICENSE` file for the complete licence text.
+- **Frontend checks**:
 
-Geographic datasets obtained from OpenStreetMap remain subject to ODbL-1.0 and applicable attribution requirements.
+```powershell
+cd frontend
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+## Data Governance & Licensing
+
+- **Source code**: Licensed under **Apache License 2.0** ([LICENSE](LICENSE)).
+- **OpenStreetMap data & tiles**: Distributed under the **Open Database License (ODbL-1.0)**. UI screens displaying OSM nearby places or Leaflet map tiles visibly display `© OpenStreetMap contributors`.
+- **No fabricated missing values**: Unknown carpet areas stay `carpetAreaStatus = 'UNKNOWN'` (`carpet_area_sqft IS NULL`) and render as `Area not available`, never `0 sq. ft.`.
+
+See [Pune Scope and Data Governance](docs/data-governance/pune-scope-and-licensing.md) for full policy details.

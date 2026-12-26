@@ -11,10 +11,13 @@ import com.societyscope.infrastructure.security.RestAuthenticationEntryPoint;
 import com.societyscope.infrastructure.security.SecurityConfig;
 import com.societyscope.infrastructure.web.PageResponse;
 import com.societyscope.property.dto.CreatePropertyRequest;
+import com.societyscope.property.dto.PropertyContactDto;
 import com.societyscope.property.dto.PropertyDetailDto;
 import com.societyscope.property.dto.PropertySummaryDto;
+import com.societyscope.property.dto.UpsertPropertyContactRequest;
 import com.societyscope.property.entity.CarpetAreaStatus;
 import com.societyscope.property.entity.ListingStatus;
+import com.societyscope.property.entity.PreferredContactMethod;
 import com.societyscope.property.entity.PropertyType;
 import com.societyscope.property.entity.RoomConfiguration;
 import com.societyscope.property.service.PropertyService;
@@ -408,5 +411,72 @@ class PropertyControllerWebMvcTest {
 
         verify(propertyService).getPropertyById(55L, null);
         verify(nearbyPlaceService).searchNearbyPlaces(18.5590, 73.7868, 3.0, null, 0, 20);
+    }
+
+    // ----------------------------------------------------
+    // 9. Property private contact endpoints
+    // ----------------------------------------------------
+
+    @Test
+    void getPropertyContact_unauthenticated_returns401() throws Exception {
+        mockMvc.perform(get("/api/v1/properties/55/contact"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void getPropertyContact_authenticated_returns200() throws Exception {
+        AuthenticatedUser viewer = testUser(99L, UserRole.USER);
+        PropertyContactDto contact = new PropertyContactDto(
+                55L,
+                "Owner Name",
+                "+91-9876543210",
+                "owner@example.com",
+                PreferredContactMethod.EITHER,
+                Instant.now(),
+                Instant.now()
+        );
+
+        when(propertyService.getPropertyContact(55L, viewer)).thenReturn(contact);
+
+        mockMvc.perform(get("/api/v1/properties/55/contact")
+                        .with(user(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contactName").value("Owner Name"))
+                .andExpect(jsonPath("$.preferredContactMethod").value("EITHER"));
+
+        verify(propertyService).getPropertyContact(55L, viewer);
+    }
+
+    @Test
+    void upsertPropertyContact_authenticatedOwner_returns200() throws Exception {
+        AuthenticatedUser owner = testUser(42L, UserRole.USER);
+        PropertyContactDto contact = new PropertyContactDto(
+                55L,
+                "Owner Name",
+                "+91-9876543210",
+                null,
+                PreferredContactMethod.PHONE,
+                Instant.now(),
+                Instant.now()
+        );
+
+        when(propertyService.upsertPropertyContact(eq(55L), any(UpsertPropertyContactRequest.class), eq(owner)))
+                .thenReturn(contact);
+
+        mockMvc.perform(put("/api/v1/properties/55/contact")
+                        .with(user(owner))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                    "contactName": "Owner Name",
+                                    "phoneNumber": "+91-9876543210",
+                                    "preferredContactMethod": "PHONE"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phoneNumber").value("+91-9876543210"));
     }
 }

@@ -1,51 +1,38 @@
-
 import BackendHealthCard from "@/components/BackendHealthCard";
+import AuthStatusCard from "@/components/auth/AuthStatusCard";
+import PropertyDiscoveryFeed from "@/components/discovery/PropertyDiscoveryFeed";
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-slate-950 px-6 py-16 text-slate-100">
-      <div className="mx-auto max-w-5xl">
-
-        {/* Project Header */}
-        <header className="mb-12">
-          <p className="text-sm font-medium uppercase tracking-[0.2em] text-indigo-400">
-            Geospatial Rental Discovery
+    <main className="px-6 py-10 text-slate-100">
+      <div className="mx-auto max-w-6xl space-y-10">
+        <header className="space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
+            Geospatial Rental Discovery · Pune Metropolitan Region
           </p>
 
-          <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
-            SocietyScope
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            Verified Rentals &amp; Local Price Intelligence
           </h1>
 
-          <p className="mt-4 max-w-2xl text-slate-400">
-            Building a smarter housing and rental discovery
-            platform for the Pune Metropolitan Region.
-          </p>
-
-          <p className="mt-3 text-sm text-slate-500">
-            Initial localities: Baner · Wakad · Hinjawadi · Kharadi
+          <p className="max-w-2xl text-sm text-slate-400">
+            Search approved properties across Baner, Wakad, Hinjawadi, and
+            Kharadi using PostGIS radius distance queries and verified median
+            rent benchmarks.
           </p>
         </header>
 
-        {/* Backend Integration Section */}
-        <section>
-          <div className="mb-5">
-            <h2 className="text-lg font-semibold">
-              Foundation Status
-            </h2>
+        <PropertyDiscoveryFeed />
 
-            <p className="mt-1 text-sm text-slate-400">
-              Phase 1 — Backend and frontend integration
-            </p>
+        <details className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-5">
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
+            System &amp; Session Diagnostics
+          </summary>
+          <div className="mt-5 grid gap-6 lg:grid-cols-2">
+            <AuthStatusCard />
+            <BackendHealthCard />
           </div>
-
-          <BackendHealthCard />
-        </section>
-
-        {/* Project Footer */}
-        <footer className="mt-16 border-t border-slate-800 pt-6 text-sm text-slate-500">
-          SocietyScope · Phase 1 diagnostic check
-        </footer>
-
+        </details>
       </div>
     </main>
   );

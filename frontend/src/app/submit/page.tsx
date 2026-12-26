@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import RequireAuthGate from "@/components/auth/RequireAuthGate";
+import DynamicMap from "@/components/map/DynamicMap";
+import type { MapMarker } from "@/components/map/LeafletMapInner";
 import {
   ApiClientError,
   createProperty,
@@ -54,8 +56,27 @@ function SubmitPropertyForm() {
 
   // Optional coordinates
   const [includeCoordinates, setIncludeCoordinates] = useState<boolean>(false);
-  const [latitude, setLatitude] = useState<string>("");
-  const [longitude, setLongitude] = useState<string>("");
+  const [latitude, setLatitude] = useState<string>("18.5590");
+  const [longitude, setLongitude] = useState<string>("73.7868");
+
+  const pinMarkers = useMemo<MapMarker[]>(() => {
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (!latitude && !longitude)) {
+      return [];
+    }
+    return [
+      {
+        id: "submit-pin",
+        latitude: lat,
+        longitude: lng,
+        title: propertyTitle.trim() || "New Property Pin",
+        subtitle: `WGS84: ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        badgeText: "Selected Location",
+        variant: "target",
+      },
+    ];
+  }, [latitude, longitude, propertyTitle]);
 
   // Optional contact PII
   const [includeContact, setIncludeContact] = useState<boolean>(true);
@@ -664,25 +685,71 @@ function SubmitPropertyForm() {
             Attach WGS84 coordinates now (required before moderator approval)
           </label>
           {includeCoordinates && (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <input
-                type="number"
-                step="0.00001"
-                required={includeCoordinates}
-                value={latitude}
-                onChange={(e) => setLatitude(e.target.value)}
-                placeholder="Latitude (e.g. 18.5590)"
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+            <div className="mt-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span>Click on the map to place the property pin, or jump to a locality center:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { name: "Baner", lat: "18.5590", lng: "73.7868" },
+                    { name: "Wakad", lat: "18.5987", lng: "73.7615" },
+                    { name: "Hinjawadi", lat: "18.5913", lng: "73.7389" },
+                    { name: "Kharadi", lat: "18.5515", lng: "73.9348" },
+                  ].map((hub) => (
+                    <button
+                      key={hub.name}
+                      type="button"
+                      onClick={() => {
+                        setLatitude(hub.lat);
+                        setLongitude(hub.lng);
+                      }}
+                      className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300 hover:border-indigo-500/40 hover:text-white"
+                    >
+                      {hub.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <DynamicMap
+                center={[
+                  Number(latitude) || 18.559,
+                  Number(longitude) || 73.7868,
+                ]}
+                zoom={14}
+                heightClass="h-64"
+                markers={pinMarkers}
+                interactivePick={true}
+                onPickCoordinates={(pickedLat, pickedLng) => {
+                  setLatitude(String(pickedLat));
+                  setLongitude(String(pickedLng));
+                }}
+                fitBoundsToContent={false}
               />
-              <input
-                type="number"
-                step="0.00001"
-                required={includeCoordinates}
-                value={longitude}
-                onChange={(e) => setLongitude(e.target.value)}
-                placeholder="Longitude (e.g. 73.7868)"
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-              />
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  type="number"
+                  step="0.00001"
+                  required={includeCoordinates}
+                  value={latitude}
+                  onChange={(e) => setLatitude(e.target.value)}
+                  placeholder="Latitude (e.g. 18.5590)"
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+                <input
+                  type="number"
+                  step="0.00001"
+                  required={includeCoordinates}
+                  value={longitude}
+                  onChange={(e) => setLongitude(e.target.value)}
+                  placeholder="Longitude (e.g. 73.7868)"
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <p className="text-[11px] text-slate-500">
+                Base map tiles: <strong className="text-slate-300">© OpenStreetMap contributors</strong>
+              </p>
             </div>
           )}
         </div>

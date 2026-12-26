@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import PriceAnalyticsCard from "@/components/analytics/PriceAnalyticsCard";
+import DynamicMap from "@/components/map/DynamicMap";
+import type { MapMarker } from "@/components/map/LeafletMapInner";
 import PropertyBookmarkActions from "@/components/property/PropertyBookmarkActions";
 import { useAuth } from "@/components/auth/AuthContext";
 import {
@@ -72,6 +74,42 @@ export default function PropertyDetailView({
   const [reportSubmitting, setReportSubmitting] = useState<boolean>(false);
   const [reportSuccess, setReportSuccess] = useState<string | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
+
+  const detailMapMarkers = useMemo<MapMarker[]>(() => {
+    if (!property || property.latitude == null || property.longitude == null) {
+      return [];
+    }
+
+    const list: MapMarker[] = [
+      {
+        id: `property-${property.id}`,
+        latitude: property.latitude,
+        longitude: property.longitude,
+        title: property.propertyTitle,
+        badgeText: `${formatInr(property.monthlyRentInr)} / month`,
+        subtitle: property.societyName ?? property.localityName,
+        variant: "property",
+      },
+    ];
+
+    for (const place of nearbyPlaces?.items ?? []) {
+      if (place.latitude == null || place.longitude == null) continue;
+      const dist = formatDistanceKm(place.distanceKm);
+      list.push({
+        id: `place-${place.id}`,
+        latitude: place.latitude,
+        longitude: place.longitude,
+        title: place.placeName,
+        badgeText: formatEnumLabel(place.placeCategory),
+        subtitle: dist
+          ? `${dist} · ${place.attributionText ?? "© OpenStreetMap contributors"}`
+          : place.attributionText ?? "© OpenStreetMap contributors",
+        variant: "place",
+      });
+    }
+
+    return list;
+  }, [property, nearbyPlaces]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -575,42 +613,69 @@ export default function PropertyDetailView({
             Spatial coordinates have not been assigned to this listing yet, so
             nearby-place distance queries are unavailable.
           </p>
-        ) : nearbyLoading ? (
-          <p className="mt-4 text-xs text-slate-400">
-            Querying PostGIS geography index...
-          </p>
-        ) : nearbyError ? (
-          <p className="mt-4 text-xs text-rose-400">{nearbyError}</p>
-        ) : !nearbyPlaces || nearbyPlaces.items.length === 0 ? (
-          <p className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-400">
-            No verified nearby places found within {nearbyRadius} km.
-          </p>
         ) : (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {nearbyPlaces.items.map((place) => (
-              <div
-                key={place.id}
-                className="rounded-xl border border-slate-800 bg-slate-950/70 p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
-                    {formatEnumLabel(place.placeCategory)}
-                  </span>
-                  {place.distanceKm != null && (
-                    <span className="text-xs font-semibold text-emerald-400">
-                      {formatDistanceKm(place.distanceKm)}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 text-sm font-semibold text-white">
-                  {place.placeName}
-                </p>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Source: {place.sourceName}
-                  {place.licenceName ? ` (${place.licenceName})` : ""}
-                </p>
+          <div className="mt-4 space-y-4">
+            <DynamicMap
+              center={[property.latitude, property.longitude]}
+              zoom={14}
+              heightClass="h-80"
+              markers={detailMapMarkers}
+              radiusCircle={{
+                latitude: property.latitude,
+                longitude: property.longitude,
+                radiusKm: nearbyRadius,
+              }}
+              fitBoundsToContent={detailMapMarkers.length > 1}
+            />
+            <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                This Listing
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                Verified Nearby Places
+              </span>
+            </div>
+
+            {nearbyLoading ? (
+              <p className="text-xs text-slate-400">
+                Querying PostGIS geography index...
+              </p>
+            ) : nearbyError ? (
+              <p className="text-xs text-rose-400">{nearbyError}</p>
+            ) : !nearbyPlaces || nearbyPlaces.items.length === 0 ? (
+              <p className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-400">
+                No verified nearby places found within {nearbyRadius} km.
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {nearbyPlaces.items.map((place) => (
+                  <div
+                    key={place.id}
+                    className="rounded-xl border border-slate-800 bg-slate-950/70 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+                        {formatEnumLabel(place.placeCategory)}
+                      </span>
+                      {place.distanceKm != null && (
+                        <span className="text-xs font-semibold text-emerald-400">
+                          {formatDistanceKm(place.distanceKm)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-2 text-sm font-semibold text-white">
+                      {place.placeName}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Source: {place.sourceName}
+                      {place.licenceName ? ` (${place.licenceName})` : ""}
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
 

@@ -1,10 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import PriceAnalyticsCard from "@/components/analytics/PriceAnalyticsCard";
+import DynamicMap from "@/components/map/DynamicMap";
+import type { MapMarker } from "@/components/map/LeafletMapInner";
 import PropertyCard from "@/components/property/PropertyCard";
 import { ApiClientError, fetchLocalities, searchProperties } from "@/lib/api";
-import type { RoomConfiguration } from "@/lib/formatters";
+import {
+  formatCarpetArea,
+  formatInr,
+  formatRoomConfiguration,
+  type RoomConfiguration,
+} from "@/lib/formatters";
 import type { PageResponse } from "@/types/api";
 import type { Locality } from "@/types/geography";
 import type {
@@ -61,6 +68,7 @@ export default function PropertyDiscoveryFeed() {
   const [tenantPreference, setTenantPreference] = useState<string>("");
 
   const [spatialEnabled, setSpatialEnabled] = useState<boolean>(false);
+  const [showMap, setShowMap] = useState<boolean>(true);
   const [latitude, setLatitude] = useState<string>("18.5590");
   const [longitude, setLongitude] = useState<string>("73.7868");
   const [radiusKm, setRadiusKm] = useState<string>("3");
@@ -235,6 +243,64 @@ export default function PropertyDiscoveryFeed() {
 
   const activeLocality = localities.find(
     (loc) => loc.localityCode === appliedParams.localityCode
+  );
+
+  const discoveryMapMarkers = useMemo<MapMarker[]>(() => {
+    const list: MapMarker[] = [];
+
+    if (
+      appliedParams.latitude != null &&
+      appliedParams.longitude != null
+    ) {
+      list.push({
+        id: "search-center",
+        latitude: appliedParams.latitude,
+        longitude: appliedParams.longitude,
+        title: "Search Center",
+        subtitle: `Radius: ${appliedParams.radiusKm ?? 3} km`,
+        badgeText: "PostGIS Origin",
+        variant: "target",
+      });
+    }
+
+    for (const p of results?.items ?? []) {
+      if (p.latitude == null || p.longitude == null) continue;
+      list.push({
+        id: `prop-${p.id}`,
+        latitude: p.latitude,
+        longitude: p.longitude,
+        title: p.propertyTitle,
+        badgeText: `${formatInr(p.monthlyRentInr)} / month`,
+        subtitle: `${formatRoomConfiguration(p.roomConfiguration, p.bhk)} · ${formatCarpetArea(p.carpetAreaStatus, p.carpetAreaSqft)} · ${p.localityName}`,
+        href: `/properties/${p.id}`,
+        variant: "property",
+      });
+    }
+
+    return list;
+  }, [appliedParams, results]);
+
+  const handleMapPickCenter = useCallback(
+    (pickedLat: number, pickedLng: number) => {
+      setSpatialEnabled(true);
+      setLatitude(String(pickedLat));
+      setLongitude(String(pickedLng));
+      const rad = Number(radiusKm) > 0 ? Number(radiusKm) : 3;
+      if (!radiusKm || Number(radiusKm) <= 0) {
+        setRadiusKm("3");
+      }
+      setAppliedParams((prev) => ({
+        ...prev,
+        localityCode: undefined,
+        latitude: pickedLat,
+        longitude: pickedLng,
+        radiusKm: rad,
+        page: 0,
+        sortBy: "distanceKm",
+        sortDir: "ASC",
+      }));
+    },
+    [radiusKm]
   );
 
   return (
@@ -538,7 +604,7 @@ export default function PropertyDiscoveryFeed() {
       )}
 
       {/* Results Header */}
-      <div className="flex items-center justify-between text-xs text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
         <span>
           {loading
             ? "Searching PostGIS index..."
@@ -548,13 +614,72 @@ export default function PropertyDiscoveryFeed() {
                 } found`
               : "No results"}
         </span>
-        {appliedParams.radiusKm != null && (
-          <span className="text-emerald-400">
-            Within {appliedParams.radiusKm} km of ({appliedParams.latitude},{" "}
-            {appliedParams.longitude})
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {appliedParams.radiusKm != null && (
+            <span className="text-emerald-400">
+              Within {appliedParams.radiusKm} km of ({appliedParams.latitude},{" "}
+              {appliedParams.longitude})
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowMap((prev) => !prev)}
+            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+          >
+            {showMap ? "Hide Map" : "Show Map"}
+          </button>
+        </div>
       </div>
+
+      {/* Interactive OpenStreetMap Discovery View */}
+      {showMap && (
+        <section className="space-y-2 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 shadow-lg">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span>
+              Interactive PMR Map · Click any marker for details
+              {spatialEnabled
+                ? " · Click anywhere on the map to move the PostGIS radius center"
+                : " · Enable radius search above (or click map) to filter by distance"}
+            </span>
+            <span className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                Properties
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
+                Search Center
+              </span>
+            </span>
+          </div>
+          <DynamicMap
+            center={[
+              appliedParams.latitude ?? (Number(latitude) || 18.5679),
+              appliedParams.longitude ?? (Number(longitude) || 73.8),
+            ]}
+            zoom={12}
+            heightClass="h-80 sm:h-96"
+            markers={discoveryMapMarkers}
+            radiusCircle={
+              appliedParams.latitude != null &&
+              appliedParams.longitude != null &&
+              appliedParams.radiusKm != null
+                ? {
+                    latitude: appliedParams.latitude,
+                    longitude: appliedParams.longitude,
+                    radiusKm: appliedParams.radiusKm,
+                  }
+                : null
+            }
+            interactivePick={spatialEnabled}
+            onPickCoordinates={handleMapPickCenter}
+            fitBoundsToContent={discoveryMapMarkers.length > 0}
+          />
+          <p className="text-[11px] text-slate-500">
+            Base map tiles: <strong className="text-slate-300">© OpenStreetMap contributors</strong>
+          </p>
+        </section>
+      )}
 
       {/* Results Content */}
       {error && (

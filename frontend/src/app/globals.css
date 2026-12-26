@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 :root {
   --background: #020617;
@@ -15,5 +16,10 @@
 body {
   background: var(--background);
   color: var(--foreground);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.leaflet-container {
+  z-index: 10;
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }

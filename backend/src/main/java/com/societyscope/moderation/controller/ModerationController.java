@@ -1,6 +1,9 @@
 
 package com.societyscope.moderation.controller;
 
+import com.societyscope.analytics.dto.PriceRecordDto;
+import com.societyscope.analytics.entity.PriceVerificationStatus;
+import com.societyscope.analytics.service.PriceAnalyticsService;
 import com.societyscope.geospatial.dto.NearbyPlaceDto;
 import com.societyscope.geospatial.entity.PlaceVerificationStatus;
 import com.societyscope.geospatial.service.NearbyPlaceService;
@@ -40,17 +43,20 @@ public class ModerationController {
     private final PropertyService propertyService;
     private final SocietyService societyService;
     private final NearbyPlaceService nearbyPlaceService;
+    private final PriceAnalyticsService priceAnalyticsService;
 
     public ModerationController(
             ModerationService moderationService,
             PropertyService propertyService,
             SocietyService societyService,
-            NearbyPlaceService nearbyPlaceService
+            NearbyPlaceService nearbyPlaceService,
+            PriceAnalyticsService priceAnalyticsService
     ) {
         this.moderationService = moderationService;
         this.propertyService = propertyService;
         this.societyService = societyService;
         this.nearbyPlaceService = nearbyPlaceService;
+        this.priceAnalyticsService = priceAnalyticsService;
     }
 
     // ---------------------------------------------------------
@@ -217,6 +223,34 @@ public class ModerationController {
         return ResponseEntity.ok(
                 moderationService.rejectNearbyPlace(id, request.reason(), currentUser)
         );
+    }
+
+    // ---------------------------------------------------------
+    // Price record moderation
+    // ---------------------------------------------------------
+
+    @GetMapping("/moderation/price-records")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+    public ResponseEntity<PageResponse<PriceRecordDto>> listPriceRecords(
+            @RequestParam(defaultValue = "PENDING") PriceVerificationStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(
+                priceAnalyticsService.listPriceRecordsForModeration(status, page, size)
+        );
+    }
+
+    @PostMapping("/moderation/price-records/{id}/verify")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+    public ResponseEntity<PriceRecordDto> verifyPriceRecord(@PathVariable Long id) {
+        return ResponseEntity.ok(priceAnalyticsService.verifyPriceRecord(id));
+    }
+
+    @PostMapping("/moderation/price-records/{id}/reject")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+    public ResponseEntity<PriceRecordDto> rejectPriceRecord(@PathVariable Long id) {
+        return ResponseEntity.ok(priceAnalyticsService.rejectPriceRecord(id));
     }
 
     // ---------------------------------------------------------

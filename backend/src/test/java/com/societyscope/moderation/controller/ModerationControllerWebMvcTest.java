@@ -1,6 +1,10 @@
 
 package com.societyscope.moderation.controller;
 
+import com.societyscope.analytics.dto.PriceRecordDto;
+import com.societyscope.analytics.entity.PriceVerificationStatus;
+import com.societyscope.analytics.entity.TransactionType;
+import com.societyscope.analytics.service.PriceAnalyticsService;
 import com.societyscope.geospatial.dto.NearbyPlaceDto;
 import com.societyscope.geospatial.entity.PlaceVerificationStatus;
 import com.societyscope.geospatial.service.NearbyPlaceService;
@@ -14,7 +18,9 @@ import com.societyscope.infrastructure.web.PageResponse;
 import com.societyscope.moderation.dto.ListingReportDto;
 import com.societyscope.moderation.service.ModerationService;
 import com.societyscope.property.dto.PropertySummaryDto;
+import com.societyscope.property.entity.CarpetAreaStatus;
 import com.societyscope.property.entity.ListingStatus;
+import com.societyscope.property.entity.RoomConfiguration;
 import com.societyscope.property.service.PropertyService;
 import com.societyscope.society.dto.SocietyDto;
 import com.societyscope.society.entity.VerificationStatus;
@@ -66,6 +72,9 @@ class ModerationControllerWebMvcTest {
 
     @MockitoBean
     private NearbyPlaceService nearbyPlaceService;
+
+    @MockitoBean
+    private PriceAnalyticsService priceAnalyticsService;
 
     @MockitoBean
     private JwtService jwtService;
@@ -297,5 +306,112 @@ class ModerationControllerWebMvcTest {
                 .andExpect(jsonPath("$.attributionText").value("© OpenStreetMap contributors"));
 
         verify(moderationService).verifyNearbyPlace(12L, null, moderator);
+    }
+
+    // 9. Price record moderation
+
+    @Test
+    void listPriceRecords_shouldReturn200ForModerator() throws Exception {
+        AuthenticatedUser moderator = testUser(7L, UserRole.MODERATOR);
+
+        PriceRecordDto record = new PriceRecordDto(
+                50L,
+                "BANER",
+                "Baner",
+                null,
+                null,
+                "ADMIN_ENTRY",
+                "Admin Entry",
+                TransactionType.RENT,
+                new BigDecimal("31000.00"),
+                CarpetAreaStatus.KNOWN,
+                new BigDecimal("900.00"),
+                RoomConfiguration.BHK,
+                (short) 2,
+                Instant.now(),
+                PriceVerificationStatus.PENDING,
+                Instant.now()
+        );
+
+        when(priceAnalyticsService.listPriceRecordsForModeration(PriceVerificationStatus.PENDING, 0, 20))
+                .thenReturn(new PageResponse<>(List.of(record), 0, 20, 1L, 1, true, true));
+
+        mockMvc.perform(get("/api/v1/moderation/price-records")
+                        .with(user(moderator)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(50))
+                .andExpect(jsonPath("$.items[0].verificationStatus").value("PENDING"));
+    }
+
+    @Test
+    void verifyPriceRecord_shouldReturn403ForRegularUserAnd200ForModerator() throws Exception {
+        AuthenticatedUser regularUser = testUser(3L, UserRole.USER);
+        AuthenticatedUser moderator = testUser(7L, UserRole.MODERATOR);
+
+        mockMvc.perform(post("/api/v1/moderation/price-records/50/verify")
+                        .with(user(regularUser)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        PriceRecordDto verified = new PriceRecordDto(
+                50L,
+                "BANER",
+                "Baner",
+                null,
+                null,
+                "ADMIN_ENTRY",
+                "Admin Entry",
+                TransactionType.RENT,
+                new BigDecimal("31000.00"),
+                CarpetAreaStatus.KNOWN,
+                new BigDecimal("900.00"),
+                RoomConfiguration.BHK,
+                (short) 2,
+                Instant.now(),
+                PriceVerificationStatus.VERIFIED,
+                Instant.now()
+        );
+
+        when(priceAnalyticsService.verifyPriceRecord(50L)).thenReturn(verified);
+
+        mockMvc.perform(post("/api/v1/moderation/price-records/50/verify")
+                        .with(user(moderator)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"));
+
+        verify(priceAnalyticsService).verifyPriceRecord(50L);
+    }
+
+    @Test
+    void rejectPriceRecord_shouldReturn200ForModerator() throws Exception {
+        AuthenticatedUser moderator = testUser(7L, UserRole.MODERATOR);
+
+        PriceRecordDto rejected = new PriceRecordDto(
+                51L,
+                "WAKAD",
+                "Wakad",
+                null,
+                null,
+                "ADMIN_ENTRY",
+                "Admin Entry",
+                TransactionType.SALE,
+                new BigDecimal("8500000.00"),
+                CarpetAreaStatus.UNKNOWN,
+                null,
+                RoomConfiguration.BHK,
+                (short) 2,
+                Instant.now(),
+                PriceVerificationStatus.REJECTED,
+                Instant.now()
+        );
+
+        when(priceAnalyticsService.rejectPriceRecord(51L)).thenReturn(rejected);
+
+        mockMvc.perform(post("/api/v1/moderation/price-records/51/reject")
+                        .with(user(moderator)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationStatus").value("REJECTED"));
+
+        verify(priceAnalyticsService).rejectPriceRecord(51L);
     }
 }

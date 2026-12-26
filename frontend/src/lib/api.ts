@@ -1,5 +1,8 @@
 import type {
+  CreatePriceRecordRequest,
   PriceAnalyticsSummary,
+  PriceRecord,
+  PriceVerificationStatus,
   TransactionType,
 } from "@/types/analytics";
 import type { ApiErrorBody, FieldErrorDetail, PageResponse } from "@/types/api";
@@ -10,13 +13,24 @@ import type {
   UserSummary,
 } from "@/types/auth";
 import type { SavedProperty, SavedSociety } from "@/types/bookmark";
-import type { Locality, NearbyPlace } from "@/types/geography";
+import type {
+  Locality,
+  NearbyPlace,
+  PlaceVerificationStatus,
+} from "@/types/geography";
 import type { HealthResponse } from "@/types/health";
+import type {
+  ApprovePropertyRequest,
+  ListingReport,
+  ModerationAuditLog,
+  ReportStatus,
+} from "@/types/moderation";
 import type {
   Amenity,
   CreateListingReportRequest,
   CreatePropertyRequest,
   ListingReportSummary,
+  ListingStatus,
   PropertyContact,
   PropertyDetail,
   PropertySearchParams,
@@ -25,7 +39,11 @@ import type {
   UpdateCoordinatesRequest,
   UpsertPropertyContactRequest,
 } from "@/types/property";
-import type { CreateSocietyRequest, Society } from "@/types/society";
+import type {
+  CreateSocietyRequest,
+  Society,
+  VerificationStatus,
+} from "@/types/society";
 import { getStoredToken } from "./auth-storage";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -488,4 +506,219 @@ export function removeSocietyBookmark(
   return apiRequest<void>(`/api/v1/bookmarks/societies/${societyId}`, {
     method: "DELETE",
   });
+}
+
+// ---------------------------------------------------------
+// Moderation & Price Analytics Ingestion
+// ---------------------------------------------------------
+
+export function fetchModerationProperties(
+  status: ListingStatus = "PENDING_REVIEW",
+  page = 0,
+  size = 20,
+  signal?: AbortSignal
+): Promise<PageResponse<PropertySummary>> {
+  return apiRequest<PageResponse<PropertySummary>>(
+    `/api/v1/moderation/properties?status=${status}&page=${page}&size=${size}`,
+    { method: "GET", signal }
+  );
+}
+
+export function approvePropertyModeration(
+  id: number,
+  payload: ApprovePropertyRequest
+): Promise<PropertyDetail> {
+  return apiRequest<PropertyDetail>(
+    `/api/v1/moderation/properties/${id}/approve`,
+    { method: "POST", body: payload }
+  );
+}
+
+export function rejectPropertyModeration(
+  id: number,
+  reason: string
+): Promise<PropertyDetail> {
+  return apiRequest<PropertyDetail>(
+    `/api/v1/moderation/properties/${id}/reject`,
+    { method: "POST", body: { reason } }
+  );
+}
+
+export function archivePropertyModeration(
+  id: number,
+  reason: string
+): Promise<PropertyDetail> {
+  return apiRequest<PropertyDetail>(
+    `/api/v1/moderation/properties/${id}/archive`,
+    { method: "POST", body: { reason } }
+  );
+}
+
+export function fetchModerationSocieties(
+  status: VerificationStatus = "PENDING",
+  page = 0,
+  size = 20,
+  signal?: AbortSignal
+): Promise<PageResponse<Society>> {
+  return apiRequest<PageResponse<Society>>(
+    `/api/v1/moderation/societies?status=${status}&page=${page}&size=${size}`,
+    { method: "GET", signal }
+  );
+}
+
+export function verifySocietyModeration(
+  id: number,
+  reason?: string
+): Promise<Society> {
+  return apiRequest<Society>(`/api/v1/moderation/societies/${id}/verify`, {
+    method: "POST",
+    body: reason ? { reason } : undefined,
+  });
+}
+
+export function rejectSocietyModeration(
+  id: number,
+  reason: string
+): Promise<Society> {
+  return apiRequest<Society>(`/api/v1/moderation/societies/${id}/reject`, {
+    method: "POST",
+    body: { reason },
+  });
+}
+
+export function fetchModerationNearbyPlaces(
+  status: PlaceVerificationStatus = "PENDING",
+  page = 0,
+  size = 20,
+  signal?: AbortSignal
+): Promise<PageResponse<NearbyPlace>> {
+  return apiRequest<PageResponse<NearbyPlace>>(
+    `/api/v1/moderation/nearby-places?status=${status}&page=${page}&size=${size}`,
+    { method: "GET", signal }
+  );
+}
+
+export function verifyNearbyPlaceModeration(
+  id: number,
+  reason?: string
+): Promise<NearbyPlace> {
+  return apiRequest<NearbyPlace>(
+    `/api/v1/moderation/nearby-places/${id}/verify`,
+    { method: "POST", body: reason ? { reason } : undefined }
+  );
+}
+
+export function rejectNearbyPlaceModeration(
+  id: number,
+  reason: string
+): Promise<NearbyPlace> {
+  return apiRequest<NearbyPlace>(
+    `/api/v1/moderation/nearby-places/${id}/reject`,
+    { method: "POST", body: { reason } }
+  );
+}
+
+export function fetchModerationPriceRecords(
+  status: PriceVerificationStatus = "PENDING",
+  page = 0,
+  size = 20,
+  signal?: AbortSignal
+): Promise<PageResponse<PriceRecord>> {
+  return apiRequest<PageResponse<PriceRecord>>(
+    `/api/v1/moderation/price-records?status=${status}&page=${page}&size=${size}`,
+    { method: "GET", signal }
+  );
+}
+
+export function createPriceRecord(
+  payload: CreatePriceRecordRequest
+): Promise<PriceRecord> {
+  return apiRequest<PriceRecord>("/api/v1/analytics/price-records", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function verifyPriceRecordModeration(id: number): Promise<PriceRecord> {
+  return apiRequest<PriceRecord>(
+    `/api/v1/moderation/price-records/${id}/verify`,
+    { method: "POST" }
+  );
+}
+
+export function rejectPriceRecordModeration(id: number): Promise<PriceRecord> {
+  return apiRequest<PriceRecord>(
+    `/api/v1/moderation/price-records/${id}/reject`,
+    { method: "POST" }
+  );
+}
+
+export function fetchModerationReports(
+  status?: ReportStatus,
+  page = 0,
+  size = 20,
+  signal?: AbortSignal
+): Promise<PageResponse<ListingReport>> {
+  const qs = buildQueryString({ status, page, size });
+  return apiRequest<PageResponse<ListingReport>>(
+    `/api/v1/moderation/reports${qs}`,
+    { method: "GET", signal }
+  );
+}
+
+export function startReportReviewModeration(
+  id: number,
+  reason?: string
+): Promise<ListingReport> {
+  return apiRequest<ListingReport>(`/api/v1/moderation/reports/${id}/review`, {
+    method: "POST",
+    body: reason ? { reason } : undefined,
+  });
+}
+
+export function resolveReportModeration(
+  id: number,
+  reason: string
+): Promise<ListingReport> {
+  return apiRequest<ListingReport>(
+    `/api/v1/moderation/reports/${id}/resolve`,
+    { method: "POST", body: { reason } }
+  );
+}
+
+export function rejectReportModeration(
+  id: number,
+  reason: string
+): Promise<ListingReport> {
+  return apiRequest<ListingReport>(`/api/v1/moderation/reports/${id}/reject`, {
+    method: "POST",
+    body: { reason },
+  });
+}
+
+export function closeReportModeration(
+  id: number,
+  reason: string
+): Promise<ListingReport> {
+  return apiRequest<ListingReport>(`/api/v1/moderation/reports/${id}/close`, {
+    method: "POST",
+    body: { reason },
+  });
+}
+
+export type AuditTargetType =
+  | "properties"
+  | "societies"
+  | "reports"
+  | "nearby-places";
+
+export function fetchModerationAuditHistory(
+  targetType: AuditTargetType,
+  id: number,
+  signal?: AbortSignal
+): Promise<PageResponse<ModerationAuditLog>> {
+  return apiRequest<PageResponse<ModerationAuditLog>>(
+    `/api/v1/moderation/${targetType}/${id}/audit?size=20`,
+    { method: "GET", signal }
+  );
 }
